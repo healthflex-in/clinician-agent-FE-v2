@@ -1,0 +1,29 @@
+# Production frontend.
+# kept separate so it can run on the same host as the UAT frontend.
+#
+# Usage (from the repo root, with the prod values in ./.env):
+#   docker compose -f docker-compose-prod.yml up -d --build
+#
+# VITE_* values are compiled into the browser bundle at build time, so changing
+# them requires a rebuild (--build), not just a restart.
+name: clinician-agent-fe-prod
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:?Set VITE_API_URL in .env}
+        VITE_WS_URL: ${VITE_WS_URL:?Set VITE_WS_URL in .env}
+        VITE_API_KEY: ${VITE_API_KEY:?Set VITE_API_KEY in .env}
+        VITE_WS_API_KEY: ${VITE_WS_API_KEY:?Set VITE_WS_API_KEY in .env}
+        # QA-only control; keep false in production.
+        VITE_ENABLE_AUDIO_UPLOAD: ${VITE_ENABLE_AUDIO_UPLOAD:-false}
+    # Distinct tag so this build never overwrites clinician-agent-frontend-uat:latest.
+    image: clinician-agent-frontend-prod:latest
+    container_name: clinician-agent-frontend-prod
+    restart: unless-stopped
+    ports:
+      # 9000 is the UAT frontend and 8080 is the prod backend on this host.
+      - "${FRONTEND_PORT:-9100}:8080"

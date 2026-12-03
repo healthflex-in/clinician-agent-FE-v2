@@ -90,13 +90,20 @@ const formSchemas = {
   //   ],
   // },
 
-  // Assessment Form
+  // Follow-up Assessment Form
+  // Same field set and order as the dashboard's follow-up report. The dashboard keeps one advice
+  // text for a follow-up, inside the plan. Objective rows match the first assessment, with results
+  // held as text; they become the dashboard's typed numbers and Positive/Negative fields on save.
   assessment: {
     plan: {
       advice: '',
       plans: [
         {
           exercise: '',
+          duration: {
+            value: 0,
+            unit: '',
+          },
           comments: '',
           set: [
             {
@@ -105,30 +112,27 @@ const formSchemas = {
               unit: '',
             },
           ],
-          duration: {
-            value: 0,
-            unit: '',
-          },
         },
       ],
-    },
-    subjectiveAssessment: {
-      assessment: '',
     },
     objectiveAssessment: {
       tests: [
         {
           testName: '',
           unitName: '',
-          value: 0,
-          left: 0,
-          right: 0,
+          value: '',
+          dataType: '',
+          left: '',
+          right: '',
           comments: '',
         },
       ],
     },
+    subjectiveAssessment: {
+      assessment: '',
+    },
     rpe: {
-      value: 0,
+      value: 0, // whole number 0–10
     },
   },
 };

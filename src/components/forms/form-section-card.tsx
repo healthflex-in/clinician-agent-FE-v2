@@ -1,8 +1,11 @@
 import React from 'react';
 import { ChevronDown, FileText, RefreshCw } from 'lucide-react';
 
+export const SECTION_OPEN_EVENT = 'form-section:open';
+
 interface FormSectionCardProps {
   title: string;
+  sectionKey: string;
   defaultOpen?: boolean;
   onReset?: () => void;
   children: React.ReactNode;
@@ -14,14 +17,27 @@ interface FormSectionCardProps {
  */
 export const FormSectionCard: React.FC<FormSectionCardProps> = ({
   title,
+  sectionKey,
   defaultOpen = false,
   onReset,
   children,
 }) => {
   const [open, setOpen] = React.useState(defaultOpen);
 
+  // The progress bar asks a section to open before it scrolls to it.
+  React.useEffect(() => {
+    const onOpen = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === sectionKey) setOpen(true);
+    };
+    window.addEventListener(SECTION_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(SECTION_OPEN_EVENT, onOpen);
+  }, [sectionKey]);
+
   return (
-    <section className="w-full overflow-hidden rounded-2xl border border-stance-steel/10 bg-white shadow-sm">
+    <section
+      id={`form-section-${sectionKey}`}
+      className="w-full scroll-mt-28 overflow-hidden rounded-2xl border border-stance-steel/10 bg-white shadow-sm"
+    >
       <div className="flex items-center gap-2 px-4 py-3 sm:px-5">
         <button
           type="button"

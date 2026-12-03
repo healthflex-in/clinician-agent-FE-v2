@@ -87,20 +87,51 @@ export function firstAssessmentToForm(saved: any) {
   };
 }
 
+/** Fields of a saved follow-up, as the dashboard API stores them (typed numbers and result fields). */
+export const ASSESSMENT_FIELDS = `
+  plan { advice record plans { exercise comments set { repetitions load unit } duration { value unit } } }
+  subjectiveAssessment { assessment record }
+  objectiveAssessment { record tests { objectId testName unitName dataType value left right positiveNegative leftPositiveNegative rightPositiveNegative comments } }
+  rpe { value record }
+`;
+
+const RESULT_TEXT: Record<string, string> = { POSITIVE: 'Positive', NEGATIVE: 'Negative' };
+const resultText = (value: any): string => RESULT_TEXT[String(value ?? '').toUpperCase()] ?? '';
+
+/** A stored objective test as the clinician's row: results are text, like the first assessment. */
+export function storedTestToForm(test: any) {
+  return {
+    ...(str(test?.objectId) ? { objectId: str(test.objectId) } : {}),
+    testName: str(test?.testName),
+    unitName: str(test?.unitName),
+    value: resultText(test?.positiveNegative) || str(test?.value),
+    dataType: str(test?.dataType),
+    left: resultText(test?.leftPositiveNegative) || str(test?.left),
+    right: resultText(test?.rightPositiveNegative) || str(test?.right),
+    comments: str(test?.comments),
+  };
+}
+
 export function assessmentToForm(saved: any) {
   if (!saved) return null;
-  const objective = Array.isArray(saved.objectiveAssessment)
-    ? saved.objectiveAssessment[0] ?? { tests: [] }
-    : saved.objectiveAssessment ?? { tests: [] };
+  const groups = Array.isArray(saved.objectiveAssessment)
+    ? saved.objectiveAssessment
+    : saved.objectiveAssessment ? [saved.objectiveAssessment] : [];
+  const tests = groups.flatMap((group: any) => (Array.isArray(group?.tests) ? group.tests : []));
   return {
     plan: {
       advice: saved.plan?.advice ?? '',
       plans: Array.isArray(saved.plan?.plans) ? saved.plan.plans.map((plan: any) => ({
-        ...plan, set: Array.isArray(plan?.set) ? plan.set : plan?.set ? [plan.set] : [],
+        exercise: str(plan?.exercise),
+        duration: { value: plan?.duration?.value ?? 0, unit: str(plan?.duration?.unit) },
+        comments: str(plan?.comments),
+        set: (Array.isArray(plan?.set) ? plan.set : plan?.set ? [plan.set] : []).map((set: any) => ({
+          repetitions: set?.repetitions ?? 0, load: str(set?.load), unit: str(set?.unit),
+        })),
       })) : [],
     },
+    objectiveAssessment: { tests: tests.map(storedTestToForm) },
     subjectiveAssessment: { assessment: saved.subjectiveAssessment?.assessment ?? '' },
-    objectiveAssessment: { tests: Array.isArray(objective?.tests) ? objective.tests : [] },
     rpe: { value: saved.rpe?.value ?? 0 },
   };
 }

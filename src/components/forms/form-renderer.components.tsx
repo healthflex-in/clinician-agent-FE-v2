@@ -533,8 +533,10 @@ interface InputFieldProps {
 }
 
 // Minimum text box height by line count: 5 lines for history and assessment,
-// 3 lines for diagnosis and plans, 2 lines for everything else.
+// 3 lines for diagnosis and plans, 1 line for an objective test's comments,
+// 2 lines for everything else.
 const textareaHeight = (path: string): string => {
+  if (/objectiveAssessment\.tests[.[]\d+\]?\.comments$/.test(path)) return 'h-12 min-h-12 resize-none';
   if (/(^|\.)(clientHistory|assessment)$/.test(path)) return 'min-h-[9rem]';
   if (/(^|\.)(diagnosis|plans)$/.test(path)) return 'min-h-[6rem]';
   return 'min-h-[4.5rem]';

@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { getNestedValue } from '@/utils/schema-utils';
-import { ARRAY_ITEM_LAYOUTS, FIELD_LABELS, FORM_SECTIONS, NUMBER_FIELDS, SECTION_LABELS } from '@/constants';
+import { ARRAY_ITEM_LAYOUTS, FIELD_LABELS, FORM_SECTIONS, NUMBER_FIELDS, SECTION_LABELS, usesCardLayout } from '@/constants';
 import { FormSectionCard } from './form-section-card';
 import { InputField } from './form-renderer.components';
 import { ArrayItemControls } from '@/components/forms/array-item-controls';
@@ -81,11 +81,12 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
 
       // Top-level single text fields (e.g. Clinical Notes) sit in a card on the first assessment.
       const isCardPrimitive =
-        formKey === 'firstAssessment' && !inCard && !parentIsArray && !!path && !path.includes('.') &&
+        usesCardLayout(formKey) && !inCard && !parentIsArray && !!path && !path.includes('.') &&
         (typeof fieldSchema !== 'object' || fieldSchema === null);
       if (isCardPrimitive) {
         return (
           <FormSectionCard
+            sectionKey={fieldName}
             title={SECTION_LABELS[fieldName] ?? fieldName}
             defaultOpen={FORM_SECTIONS[formKey as keyof typeof FORM_SECTIONS]?.[0] === fieldName}
             onReset={() => handleResetField(path)}
@@ -136,7 +137,7 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
 
       // Handle different field types
       if (Array.isArray(fieldSchema)) {
-        const isCardSection = formKey === 'firstAssessment' && !parentIsArray && !!path && !path.includes('.');
+        const isCardSection = usesCardLayout(formKey) && !parentIsArray && !!path && !path.includes('.');
         // It's an array of items
         const arrayPlaceholder =
           fieldName.charAt(0).toUpperCase() +
@@ -184,7 +185,7 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
             <div className="space-y-3">
               {value?.map((item: any, index: number) => {
                 const itemPath = `${path}.${index}`;
-                const itemLayout = formKey === 'firstAssessment' ? ARRAY_ITEM_LAYOUTS[path] : undefined;
+                const itemLayout = usesCardLayout(formKey) ? ARRAY_ITEM_LAYOUTS[path] : undefined;
                 const isItemPlan = isPlanPath(itemPath, formKey);
                 const isItemTest = isTestPath(itemPath, formKey);
 
@@ -245,6 +246,7 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
         );
         return isCardSection ? (
           <FormSectionCard
+            sectionKey={fieldName}
             title={SECTION_LABELS[fieldName] ?? arrayPlaceholder}
             defaultOpen={FORM_SECTIONS[formKey as keyof typeof FORM_SECTIONS]?.[0] === fieldName}
             onReset={() => handleResetField(path)}
@@ -261,11 +263,12 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
             .replace(/([A-Z])/g, ' $1')
             .trim();
 
-        const isTopLevelSection = formKey === 'firstAssessment' && !parentIsArray && !!path && !path.includes('.');
+        const isTopLevelSection = usesCardLayout(formKey) && !parentIsArray && !!path && !path.includes('.');
         if (isTopLevelSection) {
           const sectionKeys = FORM_SECTIONS[formKey as keyof typeof FORM_SECTIONS] || [];
           return (
             <FormSectionCard
+            sectionKey={fieldName}
               title={SECTION_LABELS[fieldName] ?? sectionName}
               defaultOpen={sectionKeys[0] === fieldName}
               onReset={() => handleResetField(path)}

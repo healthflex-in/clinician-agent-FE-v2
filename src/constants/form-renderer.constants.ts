@@ -9,10 +9,13 @@ export const FORM_SECTIONS = {
     'advice',
     'doctorsNote',
   ],
-  physio: ['tests'],
-  snc: ['plans', 'advice'],
-  assessment: ['plan', 'subjectiveAssessment', 'objectiveAssessment', 'rpe'],
+  // Follow-up: the dashboard's section order. Advice is part of the plan.
+  assessment: ['plan', 'objectiveAssessment', 'subjectiveAssessment', 'rpe'],
 };
+
+// Forms shown as collapsible cards with a progress track.
+export const CARD_FORMS = ['firstAssessment', 'assessment'];
+export const usesCardLayout = (formKey: string): boolean => CARD_FORMS.includes(formKey);
 
 // Auto-processing delay in milliseconds
 export const AUTO_PROCESS_DELAY = 5000;
@@ -26,6 +29,8 @@ export const NEXT_QUEUE_DELAY = 500;
 // Display labels that match the dashboard's wording. Keys not listed fall back
 // to the camelCase-to-words version of the field name.
 export const SECTION_LABELS: Record<string, string> = {
+  plan: 'Plans',
+  rpe: 'RPE',
   clinicalDetails: 'Clinical Details',
   subjectiveAssessment: 'Subjective Assessment',
   objectiveAssessment: 'Objective Assessments',

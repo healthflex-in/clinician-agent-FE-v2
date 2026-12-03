@@ -20,6 +20,7 @@ import { useFormSubmitHandlers } from '../../handlers/form-submit-handlers';
 import { useTranscriptionRenderers } from './form-transcription-renderers';
 import { useLLMUpdateHandler } from '../../handlers/form-llm-update-handler';
 import { useTranscriptionHandlers } from '../../handlers/form-transcription-handlers';
+import { usesCardLayout } from '@/constants';
 
 // Enhanced FormRendererProps interface with auto-submit options
 interface EnhancedFormRendererProps extends FormRendererProps {
@@ -437,7 +438,7 @@ export const FormRenderer = React.forwardRef<
         )}
 
         {/* Form fields */}
-        <div className={`space-y-2 ${formKey === 'firstAssessment' ? 'mx-auto w-full max-w-2xl px-1 sm:px-0' : ''}`}>
+        <div className={`space-y-2 ${usesCardLayout(formKey) ? 'mx-auto w-full max-w-2xl px-1 sm:px-0' : ''}`}>
           {fieldRenderers.renderField(schema, '', 'root')}
         </div>
 

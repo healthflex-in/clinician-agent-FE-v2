@@ -2,7 +2,7 @@ import './App.css';
 
 import IndexPage from './pages/Index';
 import { lazy, Suspense } from 'react';
-const FormPage = lazy(() => import('./pages/form-page'));
+const FormRoute = lazy(() => import('./pages/form-route'));
 import NotFoundPage from './pages/not-found';
 import { Toaster } from '@/components/ui/toaster';
 
@@ -16,7 +16,7 @@ function App() {
         <Route path="/" element={<IndexPage />} />
         <Route
           path="/:formKey/:patientId/:appointmentId"
-          element={<FormPage />}
+          element={<FormRoute />}
         />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

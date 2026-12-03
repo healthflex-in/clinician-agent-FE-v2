@@ -73,65 +73,72 @@ function tests(rows: any, preserveText = false) {
   });
 }
 
+const has = (object: any, name: string) => Object.prototype.hasOwnProperty.call(object ?? {}, name);
+const text = (value: any): string => (value === null || value === undefined ? '' : String(value));
+const numberOrNull = (value: any): number | null => {
+  if (value === null || value === undefined || String(value).trim() === '') return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) throw new Error('Recommendation numbers must be valid numbers');
+  return parsed;
+};
+const goalRows = (rows: any): { goal: string; targetDate: string }[] =>
+  (Array.isArray(rows) ? rows : []).map((row: any) => ({
+    goal: text(row?.goal),
+    targetDate: text(row?.targetDate),
+  }));
+
+/**
+ * First assessment payload: the dashboard field set (see schemas/form-schemas.ts).
+ * Objective results (value, left, right) stay as text so Positive/Negative can be saved.
+ */
 function firstAssessmentPayload(data: any) {
-  const objectiveSource = Object.prototype.hasOwnProperty.call(data, 'objectiveAssessment')
-    ? data.objectiveAssessment
-    : data.objectiveAssessments?.[0];
   const result: Record<string, any> = {};
 
-  if (data.clinicalDetails && typeof data.clinicalDetails === 'object') {
-    result.clinicalDetails = Object.fromEntries(
-      ['clinicalHistory', 'chiefComplaint', 'duration']
-        .filter(name => Object.prototype.hasOwnProperty.call(data.clinicalDetails, name))
-        .map(name => [name, data.clinicalDetails[name]])
-    );
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'subjectiveAssessments')) {
-    result.subjectiveAssessments = (Array.isArray(data.subjectiveAssessments)
-      ? data.subjectiveAssessments
-      : []).map((row: any) => ({
-        ...(row && ('testName' in row || 'name' in row)
-          ? { testName: row.testName ?? row.name ?? '' } : {}),
-        ...(row && ('conclusion' in row || 'description' in row || 'details' in row)
-          ? { conclusion: row.conclusion ?? row.description ?? row.details ?? '' } : {}),
-      }));
-  }
-  if (objectiveSource !== undefined) {
-    result.objectiveAssessments = objectiveSource === null
-      ? null
-      : [{ tests: tests(objectiveSource?.tests || [], true) }];
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'subjectiveGoals')) {
-    result.subjectiveGoals = (Array.isArray(data.subjectiveGoals)
-      ? data.subjectiveGoals
-      : []).map((row: any) => ({
-        goalDetails: row?.goalDetails ?? row?.goal ?? '',
-        targetDate: row?.targetDate ?? '',
-      }));
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'objectiveGoals')) {
-    result.objectiveGoals = (Array.isArray(data.objectiveGoals)
-      ? data.objectiveGoals
-      : []).map((row: any) => ({
-        goalName: row?.goalName ?? '',
-        goalCategory: row?.goalCategory ?? '',
-        unitName: row?.unitName ?? '',
-        value: row?.value ?? '',
-        targetDate: row?.targetDate ?? '',
-      }));
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'recommendation')) {
-    result.recommendation = (Array.isArray(data.recommendation)
-      ? data.recommendation
-      : []).map((row: any) => ({
-        sessionType: row?.sessionType ?? '',
-        sessionFrequency: row?.sessionFrequency ?? row?.frequency ?? '',
-      }));
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'patientAdvice')) {
-    result.patientAdvice = {
-      adviceDetails: data.patientAdvice?.adviceDetails ?? data.patientAdvice?.details ?? '',
+  if (has(data, 'clinicalDetails')) {
+    result.clinicalDetails = {
+      chiefComplaints: text(data.clinicalDetails?.chiefComplaints),
+      clientHistory: text(data.clinicalDetails?.clientHistory),
+      nprs: text(data.clinicalDetails?.nprs),
     };
+  }
+  if (has(data, 'subjectiveAssessment')) {
+    result.subjectiveAssessment = { assessment: text(data.subjectiveAssessment?.assessment) };
+  }
+  if (has(data, 'objectiveAssessment')) {
+    const rows = Array.isArray(data.objectiveAssessment?.tests) ? data.objectiveAssessment.tests : [];
+    result.objectiveAssessment = {
+      tests: rows.map((row: any) => ({
+        testName: text(row?.testName),
+        unitName: text(row?.unitName),
+        value: text(row?.value),
+        left: text(row?.left),
+        right: text(row?.right),
+        dataType: text(row?.dataType),
+        comments: text(row?.comments),
+      })),
+    };
+  }
+  if (has(data, 'patientGoals')) {
+    result.patientGoals = {
+      shortTermGoals: goalRows(data.patientGoals?.shortTermGoals),
+      longTermGoals: goalRows(data.patientGoals?.longTermGoals),
+    };
+  }
+  if (has(data, 'provisionalDiagnosis')) {
+    result.provisionalDiagnosis = { diagnosis: text(data.provisionalDiagnosis?.diagnosis) };
+  }
+  if (has(data, 'recommendations')) {
+    result.recommendations = (Array.isArray(data.recommendations) ? data.recommendations : []).map((row: any) => ({
+      sessionType: text(row?.sessionType),
+      frequency: numberOrNull(row?.frequency),
+      sessionCount: numberOrNull(row?.sessionCount),
+    }));
+  }
+  if (has(data, 'advice')) {
+    result.advice = { advice: text(data.advice?.advice) };
+  }
+  if (has(data, 'doctorsNote')) {
+    result.doctorsNote = text(data.doctorsNote);
   }
   return result;
 }

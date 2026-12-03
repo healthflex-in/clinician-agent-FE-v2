@@ -129,12 +129,16 @@ export const useVoiceRecorder = ({
     setSuggestions,
     setTranscription,
     processTranscription,
+    startAudioStream,
+    sendAudioChunk,
+    endAudioStream,
   } = useWebSocket({
     url:
       import.meta.env.VITE_WS_URL ||
       import.meta.env.VITE_AGENT_WS_URL ||
       'wss://agent.stance.health/ws',
     onFormData: handleIncomingFormData,
+    onPartial: (text: string) => setTranscriptText(text),
     onOpen: () =>
       toast({ title: 'Connected', description: 'Ready to transcribe audio' }),
     onClose: () =>
@@ -281,6 +285,81 @@ export const useVoiceRecorder = ({
 
   const handleRecordingStop = () => {
     setGlobalRecordingState(false);
+  };
+
+  // LIVE AUDIO STREAM: chunks reach the server while the clinician speaks, so the
+  // transcript is ready soon after they stop. Falls back to the upload path if off or unsupported.
+  const liveStreamEnabled =
+    import.meta.env.VITE_LIVE_AUDIO_STREAM !== 'false' &&
+    typeof MediaRecorder !== 'undefined' &&
+    MediaRecorder.isTypeSupported('audio/webm;codecs=opus');
+  const liveStreamIdRef = React.useRef<string | null>(null);
+  const liveStreamQueueRef = React.useRef<Promise<unknown>>(Promise.resolve());
+
+  const blobToBase64 = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+
+  const handleLiveStreamStart = () => {
+    if (!liveStreamEnabled) return;
+    if (!isConnected) {
+      toast({
+        title: 'Not connected',
+        description: 'Recording will not be sent. Reconnecting, please record again.',
+        variant: 'destructive',
+      });
+      connect();
+      return;
+    }
+    const streamId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    liveStreamIdRef.current = streamId;
+    liveStreamQueueRef.current = Promise.resolve();
+    setRecordingMode('global');
+    setActiveSectionPath(null);
+    setCurrentlyProcessingPath(null);
+    setTranscriptText('');
+    setTranscription('');
+    if (!startAudioStream(streamId)) liveStreamIdRef.current = null;
+  };
+
+  const handleLiveStreamChunk = (chunk: Blob) => {
+    const streamId = liveStreamIdRef.current;
+    if (!streamId) return;
+    // Chunks are sent in recording order, one after another.
+    liveStreamQueueRef.current = liveStreamQueueRef.current
+      .then(() => blobToBase64(chunk))
+      .then((base64) => {
+        sendAudioChunk(streamId, base64);
+      });
+  };
+
+  const handleLiveStreamEnd = () => {
+    const streamId = liveStreamIdRef.current;
+    liveStreamIdRef.current = null;
+    if (!streamId) {
+      toast({
+        title: 'Recording not sent',
+        description: 'The recording started while disconnected. Please record again.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const formData = formRendererRef.current?.getFormData?.() ?? currentFormData.current ?? {};
+    requestFormSnapshot.current = JSON.stringify(formData);
+    liveStreamQueueRef.current = liveStreamQueueRef.current.then(() => {
+      if (!endAudioStream(streamId, { formData })) {
+        toast({
+          title: 'Failed to send audio',
+          description: 'Connection issues detected',
+          variant: 'destructive',
+        });
+        setRecordingMode('idle');
+      }
+    });
   };
 
   // FIELD/SECTION AUDIO RECORDING
@@ -531,6 +610,10 @@ export const useVoiceRecorder = ({
     handleAudioEncoded,
     handleRecordingStop,
     handleRecordingStart,
+    handleLiveStreamStart,
+    handleLiveStreamChunk,
+    handleLiveStreamEnd,
+    liveStreamEnabled,
     handleFieldAudioEncoded,
     handleProcessTranscription,
     handleFieldTranscriptionProcess,

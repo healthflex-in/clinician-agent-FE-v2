@@ -94,6 +94,10 @@ const FormPage = () => {
     handleAudioEncoded,
     handleRecordingStop,
     handleRecordingStart,
+    handleLiveStreamStart,
+    handleLiveStreamChunk,
+    handleLiveStreamEnd,
+    liveStreamEnabled,
     handleFieldAudioEncoded,
     handleProcessTranscription,
     handleFieldTranscriptionProcess,
@@ -194,21 +198,21 @@ const FormPage = () => {
 
         {/* Header — matches customer-agent-fe exactly */}
         <header className="bg-stance-steel/80 backdrop-blur-md z-10">
-          <div className="max-w-5xl mx-auto px-5 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <img src="/logo-white.png" alt="Stance Health" className="h-7 w-auto" />
-              <div className="w-px h-5 bg-white/15" />
-              <div className="flex flex-col leading-none">
-                <span className="text-[9px] uppercase tracking-[0.18em] text-white/35 font-semibold">Clinician Agent</span>
-                <span className="font-display text-base font-bold text-white mt-0.5">
+          <div className="max-w-5xl mx-auto px-4 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+              <img src="/logo-white.png" alt="Stance Health" className="h-6 w-auto sm:h-7" />
+              <div className="hidden w-px h-5 bg-white/15 sm:block" />
+              <div className="flex min-w-0 flex-col leading-none">
+                <span className="hidden text-[9px] uppercase tracking-[0.18em] text-white/35 font-semibold sm:block">Clinician Agent</span>
+                <span className="font-display truncate text-sm font-bold text-white mt-0.5 sm:text-base">
                   {formKey.charAt(0).toUpperCase() + formKey.slice(1)} Form
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <div className="text-right">
+            <div className="flex shrink-0 items-center gap-3">
+              <div className="min-w-0 max-w-[9rem] text-right sm:max-w-none">
                 <span className="text-[9px] uppercase tracking-[0.18em] text-white/35 font-semibold block">Patient</span>
-                <span className="text-sm font-semibold text-white/80">{patientName || 'Unknown'}</span>
+                <span className="block truncate text-sm font-semibold text-white/80">{patientName || 'Unknown'}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <div className={`h-1.5 w-1.5 rounded-full ${isConnected ? 'bg-stance-neon' : 'bg-yellow-400 animate-pulse'}`} />
@@ -225,7 +229,7 @@ const FormPage = () => {
           </div>
 
           {/* Card — flex column so form scrolls, recorder+actions stick at bottom */}
-          <div className="flex-1 min-h-0 flex flex-col bg-[#F0F3F8] shadow-[0_-8px_32px_rgba(0,0,0,0.2)] rounded-t-[32px] md:rounded-t-[48px] mt-2">
+          <div className="flex-1 min-h-0 flex flex-col bg-[#F0F3F8] bg-[radial-gradient(circle_at_top_left,_rgba(221,254,113,0.35),_transparent_45%),radial-gradient(circle_at_bottom_right,_rgba(173,220,236,0.4),_transparent_50%)] shadow-[0_-8px_32px_rgba(0,0,0,0.2)] rounded-t-[32px] md:rounded-t-[48px] mt-2">
 
             {/* Scrollable form area */}
             <div className="flex-1 min-h-0 overflow-y-auto
@@ -261,10 +265,10 @@ const FormPage = () => {
             </div>
 
             {/* Bottom dock — recorder + actions, always visible */}
-            <div className="border-t border-stance-steel/8 bg-[#F0F3F8]">
+            <div className="bg-transparent">
               <div className="max-w-3xl mx-auto">
                 {/* Voice Recorder compact strip */}
-                <div className="px-6 pt-3 pb-2">
+                <div className="px-4 pt-1 pb-0">
                   <VoiceRecorderSection
                     isConnected={isConnected}
                     suggestions={suggestions}
@@ -280,7 +284,12 @@ const FormPage = () => {
                     onAutoProcess={handleAutoProcess}
                     onAudioEncoded={handleAudioEncoded}
                     onRecordingStop={() => handleRecordingStop()}
-                    onRecordingStart={() => handleRecordingStart()}
+                    onRecordingStart={() => {
+                      handleRecordingStart();
+                      handleLiveStreamStart();
+                    }}
+                    onStreamChunk={liveStreamEnabled ? handleLiveStreamChunk : undefined}
+                    onStreamEnd={liveStreamEnabled ? handleLiveStreamEnd : undefined}
                     onProcessTranscription={handleProcessTranscription}
                     onShowPermissionDialog={() => setShowPermissionDialog(true)}
                     onGlobalTranscriptionChange={handleGlobalTranscriptionChange}
@@ -288,7 +297,7 @@ const FormPage = () => {
                 </div>
 
                 {/* Action buttons — right-aligned, with safe-area bottom padding */}
-                <div className="px-6 pt-2 pb-5 flex items-center justify-end gap-3" style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom, 20px))' }}>
+                <div className="px-4 pt-1 pb-2 flex items-center justify-end gap-3" style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom, 8px))' }}>
                   <button
                     onClick={handleFullReset}
                     className="flex items-center gap-1.5 text-sm text-stance-steel/40 hover:text-stance-steel/70 transition-colors px-3 py-2"
@@ -306,6 +315,7 @@ const FormPage = () => {
                     className="flex items-center gap-2 h-10 px-6 bg-stance-steel text-white text-sm font-bold rounded-xl hover:bg-stance-steel/90 active:scale-[0.98] transition-all shadow-md ring-2 ring-stance-neon ring-offset-2 ring-offset-[#F0F3F8] disabled:opacity-50"
                   >
                     {isSubmitting ? 'Saving...' : 'Save Assessment'}
+                    {!isSubmitting && <span className="text-stance-neon">→</span>}
                   </button>
                 </div>
               </div>

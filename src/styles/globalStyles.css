@@ -353,3 +353,21 @@ p {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+
+/* Live listening bars shown while the recorder is capturing audio. */
+@keyframes stance-listen {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+
+.stance-listen-bar {
+  transform-origin: center;
+  animation: stance-listen 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stance-listen-bar {
+    animation: none;
+    transform: scaleY(0.7);
+  }
+}

@@ -10,6 +10,7 @@ interface WebSocketOptions {
   onClose?: () => void;
   onError?: (error: Event) => void;
   onFormData?: (formData: any) => void | boolean;
+  onPartial?: (text: string) => void;
 }
 
 export function useWebSocket(options: WebSocketOptions) {
@@ -130,6 +131,11 @@ export function useWebSocket(options: WebSocketOptions) {
             toast({ title: 'Error from server', description: data.error, variant: 'destructive' });
             return;
           }
+          if (data.partialTranscription !== undefined) {
+            // Interim text while the clinician is still speaking; never a final transcript.
+            callbacks.current.onPartial?.(data.partialTranscription);
+            return;
+          }
           if (data.transcription !== undefined) {
             setTranscription(data.transcription);
             if (!pending.current?.expectsForm || data.processingComplete) finishRequest();
@@ -205,6 +211,27 @@ export function useWebSocket(options: WebSocketOptions) {
       formData: form,
     });
   }, [sendMessage]);
+  // Live recording: streamed chunks bypass the one-request-at-a-time guard in sendMessage.
+  const sendStreamMessage = React.useCallback((message: Record<string, unknown>) => {
+    const socket = wsRef.current;
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify({ payloadType: 'audio_stream', ...message }));
+    return true;
+  }, []);
+  const startAudioStream = React.useCallback((streamId: string) => (
+    sendStreamMessage({ action: 'start', streamId, ...identity() })
+  ), [sendStreamMessage]);
+  const sendAudioChunk = React.useCallback((streamId: string, base64Chunk: string) => (
+    sendStreamMessage({ action: 'chunk', streamId, audio: base64Chunk })
+  ), [sendStreamMessage]);
+  const endAudioStream = React.useCallback((streamId: string, currentFormData?: any) => {
+    const context = identity();
+    const form = currentFormData
+      ? transformFormDataForAPI(currentFormData.formData || currentFormData, context.formKey)
+      : undefined;
+    return sendStreamMessage({ action: 'end', streamId, formData: form });
+  }, [sendStreamMessage]);
+
   const processTranscription = React.useCallback((text: string, currentFormData?: any) => {
     if (!text.trim() || !currentFormData) return false;
     const context = identity();
@@ -219,7 +246,8 @@ export function useWebSocket(options: WebSocketOptions) {
 
   return {
     isConnected, isConnecting, isProcessing, error, connect, disconnect,
-    sendMessage, sendAudio, processTranscription, transcription, formData,
+    sendMessage, sendAudio, processTranscription, startAudioStream, sendAudioChunk, endAudioStream,
+    transcription, formData,
     suggestions, recommendations, setTranscription, setSuggestions, setRecommendations, resetProcessingSession,
   };
 }

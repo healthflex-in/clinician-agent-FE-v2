@@ -18,9 +18,16 @@ describe('first assessment round trip', () => {
     expect(hasPersistedAgentChanges({ ...blank, version: 2 })).toBe(true);
   });
   it('preserves the saved API representation through load and serialization', () => {
-    const saved = { clinicalDetails: { chiefComplaint: 'Pain' }, subjectiveAssessments: [],
-      objectiveAssessments: [{ tests: [{ testName: 'ROM', value: 0, left: null, right: 17.5 }] }],
-      patientAdvice: { adviceDetails: '' } };
+    const saved = {
+      clinicalDetails: { chiefComplaints: 'Pain', clientHistory: 'History', nprs: '7' },
+      subjectiveAssessment: { assessment: 'Pain: 5/10' },
+      objectiveAssessment: { tests: [{ testName: 'ROM', unitName: 'degrees', value: '', left: 'Positive', right: '17.5', dataType: 'B/L', comments: '' }] },
+      patientGoals: { shortTermGoals: [{ goal: 'Run', targetDate: '2027-01-01' }], longTermGoals: [] },
+      provisionalDiagnosis: { diagnosis: 'Lumbar strain' },
+      recommendations: [{ sessionType: 'Physiotherapy', frequency: 2, sessionCount: 8 }],
+      advice: { advice: 'Rest' },
+      doctorsNote: '',
+    };
     expect(buildReportPayload('firstAssessment', firstAssessmentToForm(saved))).toEqual({ firstAssessment: saved });
   });
   it('rejects multiple groups rather than silently discarding one', () => {

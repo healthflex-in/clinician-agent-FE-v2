@@ -437,7 +437,7 @@ export const FormRenderer = React.forwardRef<
         )}
 
         {/* Form fields */}
-        <div className="space-y-2">
+        <div className={`space-y-2 ${formKey === 'firstAssessment' ? 'mx-auto w-full max-w-2xl px-1 sm:px-0' : ''}`}>
           {fieldRenderers.renderField(schema, '', 'root')}
         </div>
 

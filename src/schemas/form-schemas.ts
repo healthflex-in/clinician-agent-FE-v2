@@ -1,56 +1,57 @@
 const formSchemas = {
   // First Assessment Form
-  // Shape mirrors the backend registry (src/forms/registry.py _FIRST_ASSESSMENT_DEFAULTS)
-  // and AgentFirstAssessmentInput on the API. Repeatable sections are arrays so the
-  // renderer shows Add/Remove controls.
+  // Field set and order agreed for the clinician UI. Field names follow the dashboard
+  // (chiefComplaints, clientHistory, nprs, ...). Text fields only, so the AI can write into them.
   firstAssessment: {
     clinicalDetails: {
-      clinicalHistory: '',
-      chiefComplaint: '',
-      duration: '',
+      chiefComplaints: '',
+      clientHistory: '',
+      nprs: '', // Pain score 0–10, text so the AI can fill it
     },
-    subjectiveAssessments: [
-      {
-        testName: '',
-        conclusion: '',
-      },
-    ],
+    subjectiveAssessment: {
+      assessment: '',
+    },
     objectiveAssessment: {
       tests: [
         {
           testName: '',
           unitName: '',
           value: '',
+          dataType: '',
           left: '',
           right: '',
           comments: '',
         },
       ],
     },
-    subjectiveGoals: [
-      {
-        goalDetails: '',
-        targetDate: '',
-      },
-    ],
-    objectiveGoals: [
-      {
-        goalName: '',
-        goalCategory: '',
-        unitName: '',
-        value: '',
-        targetDate: '',
-      },
-    ],
-    recommendation: [
+    patientGoals: {
+      shortTermGoals: [
+        {
+          goal: '',
+          targetDate: '',
+        },
+      ],
+      longTermGoals: [
+        {
+          goal: '',
+          targetDate: '',
+        },
+      ],
+    },
+    provisionalDiagnosis: {
+      diagnosis: '',
+    },
+    recommendations: [
       {
         sessionType: '',
-        sessionFrequency: '',
+        frequency: null, // number, blank until entered
+        sessionCount: null, // number, blank until entered
       },
     ],
-    patientAdvice: {
-      adviceDetails: '',
+    advice: {
+      advice: '',
     },
+    doctorsNote: '', // Clinical notes for the treating clinician
   },
 
   // SNC Form

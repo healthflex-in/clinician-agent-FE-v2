@@ -1,7 +1,7 @@
 import { ToastAction } from '@/components/ui/toast';
 import formSchemas from '@/schemas/form-schemas';
 import { defaultStateFromSchema, isFormDataEmpty } from '@/utils/schema-utils';
-import { assessmentToForm, firstAssessmentToForm, hasPersistedAgentChanges } from '@/utils/first-assessment';
+import { assessmentToForm, firstAssessmentToForm, hasPersistedAgentChanges, toDashboardFirstAssessment } from '@/utils/first-assessment';
 import React from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { submitFormData } from '@/utils/form-submission';
@@ -110,7 +110,7 @@ export const useFormManagement = ({
           const existing = await fetchFirstAssessmentReport(patientId, appointmentId);
           if (!active || epoch !== resetEpoch.current) return;
           if (existing?._id) {
-            const restored = firstAssessmentToForm(existing.firstAssessment);
+            const restored = toDashboardFirstAssessment(firstAssessmentToForm(existing.firstAssessment));
             setReportId(existing._id);
             setFormData(restored);
             return;
@@ -166,7 +166,7 @@ export const useFormManagement = ({
                   `Populated ${formKey} form from Report.records (isFirstAssessment=${report.isFirstAssessment}):`,
                   mapped
                 );
-                setFormData(mapped);
+                setFormData(formKey === 'firstAssessment' ? toDashboardFirstAssessment(mapped) : mapped);
                 recordsPopulated = true;
               } else {
                 console.log(
@@ -288,7 +288,7 @@ export const useFormManagement = ({
               result.createAgentReport[formKey]
             );
             setFormData(formKey === "firstAssessment"
-              ? firstAssessmentToForm(result.createAgentReport[formKey])
+              ? toDashboardFirstAssessment(firstAssessmentToForm(result.createAgentReport[formKey]))
               : result.createAgentReport[formKey]);
           } else {
             console.log(
@@ -319,7 +319,8 @@ export const useFormManagement = ({
           // debounce. Restore it after server prefill so stale server data
           // cannot overwrite the unsaved edit.
           if (pendingDraft) {
-            setFormData(pendingDraft);
+            // Drafts saved before the dashboard-shape change are converted on restore.
+            setFormData(formKey === 'firstAssessment' ? toDashboardFirstAssessment(pendingDraft) : pendingDraft);
             setRestoredDraftToSave(pendingDraft);
           }
           setIsInitialLoadComplete(true);

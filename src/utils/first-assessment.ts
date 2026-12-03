@@ -1,13 +1,79 @@
 /** Fields verified against the configured report API. */
 export const FIRST_ASSESSMENT_FIELDS = `
-  clinicalDetails { clinicalHistory chiefComplaint duration }
-  subjectiveAssessments { testName conclusion }
-  objectiveAssessments { tests { testName unitName value left right comments } }
-  subjectiveGoals { goalDetails targetDate }
-  objectiveGoals { goalName goalCategory unitName value targetDate }
-  recommendation { sessionType sessionFrequency }
-  patientAdvice { adviceDetails }
+  clinicalDetails { chiefComplaints clientHistory nprs }
+  subjectiveAssessment { assessment }
+  objectiveAssessment { tests { testName unitName value left right dataType comments } }
+  patientGoals { shortTermGoals { goal targetDate } longTermGoals { goal targetDate } }
+  provisionalDiagnosis { diagnosis }
+  recommendations { sessionType frequency sessionCount }
+  advice { advice }
+  doctorsNote
 `;
+
+const str = (value: any): string => (value === null || value === undefined ? '' : String(value));
+const numberOrNull = (value: any): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+/**
+ * Converts a first-assessment form, in either the dashboard shape or the older
+ * API/records shape, into the dashboard shape defined in form-schemas.ts.
+ * Dashboard-shape input passes through unchanged, so this is safe to apply twice.
+ *
+ * Display-only for now: the save payload is not changed by this function.
+ */
+export function toDashboardFirstAssessment(input: any) {
+  const src = input ?? {};
+  const cd = src.clinicalDetails ?? {};
+  const objective = src.objectiveAssessment
+    ?? (Array.isArray(src.objectiveAssessments) ? src.objectiveAssessments[0] : undefined)
+    ?? { tests: [] };
+  const subjectiveRaw = src.subjectiveAssessment;
+  const subjectiveRows = Array.isArray(src.subjectiveAssessments) ? src.subjectiveAssessments : [];
+
+  return {
+    clinicalDetails: {
+      chiefComplaints: str(cd.chiefComplaints ?? cd.chiefComplaint),
+      clientHistory: str(cd.clientHistory ?? cd.clinicalHistory),
+      nprs: cd.nprs === null || cd.nprs === undefined ? '' : str(cd.nprs),
+    },
+    subjectiveAssessment: {
+      assessment: typeof subjectiveRaw === 'object' && subjectiveRaw && 'assessment' in subjectiveRaw
+        ? str(subjectiveRaw.assessment)
+        : subjectiveRows
+            .map((row: any) => [row?.testName, row?.conclusion].filter(Boolean).join(': '))
+            .filter(Boolean)
+            .join('\n'),
+    },
+    objectiveAssessment: {
+      tests: Array.isArray(objective.tests) ? objective.tests : [],
+    },
+    patientGoals: {
+      shortTermGoals: src.patientGoals?.shortTermGoals
+        ?? (Array.isArray(src.subjectiveGoals)
+          ? src.subjectiveGoals.map((g: any) => ({ goal: str(g?.goalDetails ?? g?.goal), targetDate: str(g?.targetDate) }))
+          : []),
+      longTermGoals: src.patientGoals?.longTermGoals
+        ?? (Array.isArray(src.objectiveGoals)
+          ? src.objectiveGoals.map((g: any) => ({ goal: str(g?.goalName ?? g?.goal), targetDate: str(g?.targetDate) }))
+          : []),
+    },
+    provisionalDiagnosis: { diagnosis: str(src.provisionalDiagnosis?.diagnosis) },
+    recommendations: Array.isArray(src.recommendations)
+      ? src.recommendations
+      : Array.isArray(src.recommendation)
+        ? src.recommendation.map((r: any) => ({
+            sessionType: str(r?.sessionType),
+            frequency: numberOrNull(r?.frequency ?? r?.sessionFrequency),
+            sessionCount: numberOrNull(r?.sessionCount),
+          }))
+        : [],
+    advice: { advice: str(src.advice?.advice ?? src.patientAdvice?.adviceDetails) },
+    doctorsNote: str(src.doctorsNote),
+  };
+}
 
 export function firstAssessmentToForm(saved: any) {
   if (!saved) return null;
@@ -17,7 +83,7 @@ export function firstAssessmentToForm(saved: any) {
   }
   return {
     ...rest,
-    objectiveAssessment: objectiveAssessments?.[0] ?? { tests: [] },
+    objectiveAssessment: rest.objectiveAssessment ?? objectiveAssessments?.[0] ?? { tests: [] },
   };
 }
 

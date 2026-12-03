@@ -23,6 +23,8 @@ type VoiceRecorderSectionProps = {
   onShowPermissionDialog: () => void;
   setSuggestions: (suggestions: any) => void;
   onAudioEncoded: (base64Audio: string) => void;
+  onStreamChunk?: (chunk: Blob) => void;
+  onStreamEnd?: () => void;
   onGlobalTranscriptionChange: (text: string) => void;
 }
 
@@ -40,6 +42,8 @@ export const VoiceRecorderSection: React.FC<VoiceRecorderSectionProps> = ({
   onAutoProcess,
   setSuggestions,
   onAudioEncoded,
+  onStreamChunk,
+  onStreamEnd,
   onRecordingStop,
   onRecordingStart,
   onShowPermissionDialog,
@@ -87,23 +91,39 @@ export const VoiceRecorderSection: React.FC<VoiceRecorderSectionProps> = ({
     ? 'bg-stance-neon/50 animate-pulse'
     : 'bg-red-400';
 
-  const statusLabel = isConnected ? 'Live' : isConnecting ? 'Connecting' : 'Offline';
+  const statusLabel = globalRecordingState
+    ? 'Listening'
+    : isConnected
+    ? 'Live'
+    : isConnecting
+    ? 'Connecting'
+    : 'Offline';
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2">
+      {/* Subtle divider with a waveform mark */}
+      <div className="flex items-center gap-3" aria-hidden="true">
+        <div className="h-px flex-1 bg-gradient-to-r from-transparent to-stance-steel/15" />
+        <svg className="h-4 w-4 text-stance-steel/40" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+          <path d="M2 7v2M5 5v6M8 3v10M11 5v6M14 7v2" />
+        </svg>
+        <div className="h-px flex-1 bg-gradient-to-l from-transparent to-stance-steel/15" />
+      </div>
+
+    <div className="space-y-2 rounded-2xl border border-stance-steel/10 bg-white p-3 shadow-sm">
       {/* Header row */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-stance-steel/35">
+          <span className="text-sm font-semibold text-stance-steel">
             Voice Recorder
           </span>
           {microphonePermission === 'denied' && (
             <span className="text-[10px] text-red-400 font-medium">(mic off)</span>
           )}
         </div>
-        <div className="flex items-center gap-1.5">
-          <div className={`h-1.5 w-1.5 rounded-full ${statusColor}`} />
-          <span className="text-[9px] font-bold uppercase tracking-widest text-stance-steel/35">
+        <div className="flex items-center gap-1.5 rounded-full bg-stance-neon/25 px-2.5 py-1">
+          <div className={`h-1.5 w-1.5 rounded-full ${globalRecordingState ? 'bg-red-400 animate-pulse' : statusColor}`} />
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-stance-steel/70">
             {statusLabel}
           </span>
         </div>
@@ -130,10 +150,35 @@ export const VoiceRecorderSection: React.FC<VoiceRecorderSectionProps> = ({
         <SuggestionBox suggestions={suggestions} onClose={() => setSuggestions(null)} />
       )}
 
+      {/* Listening: animated bars and the words as they are recognised */}
+      {globalRecordingState && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex min-w-0 items-center gap-3 rounded-xl bg-stance-neon/15 px-3 py-2"
+        >
+          <div className="flex h-5 shrink-0 items-center gap-0.5" aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((bar) => (
+              <span
+                key={bar}
+                className="stance-listen-bar h-full w-1 rounded-full bg-stance-steel"
+                style={{ animationDelay: `${bar * 0.12}s` }}
+              />
+            ))}
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-stance-steel">Listening…</p>
+            <p className="line-clamp-2 text-xs text-stance-steel/70">
+              {transcriptText.trim() || 'Speak naturally. Words appear here as you talk.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Compact horizontal recording strip */}
-      <div className="flex items-center gap-2 bg-white/70 border border-stance-steel/8 rounded-2xl px-3 py-2.5 shadow-sm">
-        {/* Mic button — hide AudioRecorder's status text below the button */}
-        <div className="shrink-0 [&>div>div:last-child]:hidden">
+      <div className="flex items-center gap-2 rounded-full border border-stance-steel/10 bg-[#F7F9FC] py-1.5 pl-1.5 pr-1.5">
+        {/* Mic button — neon circle; AudioRecorder's status text below the button is hidden */}
+        <div className="shrink-0 flex h-9 w-9 items-center justify-center rounded-full bg-stance-neon [&>div>div:last-child]:hidden">
           <AudioRecorder
             key={audioRecorderKey}
             size="sm"
@@ -143,6 +188,8 @@ export const VoiceRecorderSection: React.FC<VoiceRecorderSectionProps> = ({
             isDisabled={isRecorderDisabled}
             onRecordingStart={onRecordingStart}
             onRecordingStop={onRecordingStop}
+            onStreamChunk={onStreamChunk}
+            onStreamEnd={onStreamEnd}
           />
         </div>
 
@@ -161,7 +208,7 @@ export const VoiceRecorderSection: React.FC<VoiceRecorderSectionProps> = ({
               disabled={!isConnected || isProcessing}
               title="Upload audio for testing"
               aria-label="Upload audio for testing"
-              className="shrink-0 h-9 w-9 rounded-xl flex items-center justify-center bg-stance-steel/6 text-stance-steel/55 hover:bg-stance-steel/10 disabled:opacity-30 disabled:cursor-not-allowed"
+              className="shrink-0 h-9 w-9 rounded-full flex items-center justify-center bg-white text-stance-steel/60 shadow-sm hover:bg-stance-steel/5 disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <Upload className="h-4 w-4" />
             </button>
@@ -179,8 +226,8 @@ export const VoiceRecorderSection: React.FC<VoiceRecorderSectionProps> = ({
                 : 'Speak or type to fill the form...'
             }
             disabled={globalRecordingState}
-            rows={2}
-            className="flex-1 resize-none bg-transparent border-none outline-none text-sm text-stance-steel/80 placeholder:text-stance-steel/25 min-h-0 leading-snug disabled:opacity-50"
+            rows={1}
+            className="flex-1 resize-none bg-transparent border-none outline-none text-sm text-stance-steel/80 placeholder:text-stance-steel/35 min-h-0 leading-snug py-1.5 disabled:opacity-50"
           />
         )}
 
@@ -189,15 +236,16 @@ export const VoiceRecorderSection: React.FC<VoiceRecorderSectionProps> = ({
           onClick={onProcessTranscription}
           disabled={isProcessButtonDisabled}
           title="Process transcription"
-          className={`shrink-0 h-9 w-9 rounded-xl flex items-center justify-center transition-all ${
+          className={`shrink-0 h-9 w-9 rounded-full flex items-center justify-center transition-all ${
             isProcessButtonDisabled
               ? 'bg-stance-steel/6 text-stance-steel/20 cursor-not-allowed'
-              : 'bg-stance-steel text-white hover:bg-stance-steel/90 active:scale-95 shadow-sm ring-1 ring-stance-neon/30'
+              : 'bg-stance-steel text-stance-neon hover:bg-stance-steel/90 active:scale-95 shadow-sm'
           }`}
         >
           <ArrowRight className="h-4 w-4" />
         </button>
       </div>
+    </div>
     </div>
   );
 };

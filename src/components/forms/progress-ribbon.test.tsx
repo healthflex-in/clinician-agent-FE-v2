@@ -17,7 +17,7 @@ describe('progress ribbon', () => {
   it('shows one segment per section with its label, the next one to fill, and the count', () => {
     render(<ProgressRibbon sections={followUp} />);
     expect(screen.getAllByRole('button')).toHaveLength(4);
-    ['Plan', 'Objective', 'Subjective', 'RPE'].forEach((label) => expect(screen.getByText(label, { selector: 'span' })).toBeInTheDocument());
+    ['Plans', 'Objective', 'Subjective', 'RPE'].forEach((label) => expect(screen.getByText(label, { selector: 'span' })).toBeInTheDocument());
     expect(screen.getByText('1 of 4 filled')).toBeInTheDocument();
     expect(screen.getByText(/^Next:/)).toHaveTextContent('Next: Objective');
   });

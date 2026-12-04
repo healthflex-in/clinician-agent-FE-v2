@@ -21,6 +21,7 @@ import { VoiceRecorderSection } from '@/components/audio';
 import { useFormManagement } from '@/hooks';
 import { FormSection } from '@/components/sections';
 import { ProgressRibbon } from '@/components/forms/progress-ribbon';
+import { NoteView } from '@/components/forms/note-view';
 import { FormTitle, PageHeader } from '@/components/layout/page-header';
 import { AUTO_SUBMIT_ENABLED, usesCardLayout } from '@/constants';
 import { sectionProgress } from '@/utils/section-progress';
@@ -215,6 +216,10 @@ const FormPage = () => {
             <div className="flex-1 min-h-0 overflow-y-auto
                             [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-stance-steel/20 [&::-webkit-scrollbar-thumb]:rounded-full">
               <div className="mx-auto max-w-3xl space-y-6 px-4 pb-6 pt-3 sm:px-5">
+                {/* Version B: the note is what the clinician sees. The form stays mounted but hidden, so it
+                    still receives the dictation and Save reads the same state as before. */}
+                <NoteView key={`${appointmentId}:${formKey}:${resetVersion}`} formKey={formKey} formData={formData} />
+                <div className="hidden" aria-hidden="true">
                 <FormSection
                   key={`${appointmentId}:${formKey}:${resetVersion}`}
                   schema={schema}
@@ -241,6 +246,7 @@ const FormPage = () => {
                   autoSubmitOnLLMUpdate={AUTO_SUBMIT_ENABLED}
                   autoSubmitDelay={3000}
                 />
+                </div>
               </div>
             </div>
 

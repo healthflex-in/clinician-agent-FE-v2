@@ -22,6 +22,9 @@ export const usesCardLayout = (formKey: string): boolean => CARD_FORMS.includes(
 // A draft is still kept in the browser and restored into the form, so nothing is lost.
 export const AUTO_SUBMIT_ENABLED = false;
 
+// The backend can answer a dictation with follow-up questions ("which test?"). Off: they are not shown.
+export const SUGGESTIONS_ENABLED = false;
+
 // Auto-processing delay in milliseconds
 export const AUTO_PROCESS_DELAY = 5000;
 

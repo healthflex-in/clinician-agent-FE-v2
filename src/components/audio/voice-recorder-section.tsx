@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight, WifiOff, MicOff, Upload } from 'lucide-react';
 
+import { SUGGESTIONS_ENABLED } from '@/constants';
 import SuggestionBox from '@/components/ui/suggestion-box';
 import AudioRecorder from '@/components/audio/audio-recorder';
 import { useToast } from '@/hooks/use-toast';
@@ -146,7 +147,7 @@ export const VoiceRecorderSection: React.FC<VoiceRecorderSectionProps> = ({
         </div>
       )}
 
-      {suggestions && (
+      {SUGGESTIONS_ENABLED && suggestions && (
         <SuggestionBox suggestions={suggestions} onClose={() => setSuggestions(null)} />
       )}
 

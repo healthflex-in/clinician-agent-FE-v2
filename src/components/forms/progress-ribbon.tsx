@@ -5,7 +5,7 @@ import { SectionProgress } from '@/utils/section-progress';
 import { SECTION_OPEN_EVENT } from './form-section-card';
 
 const SHORT_LABELS: Record<string, string> = {
-  plan: 'Plan',
+  plan: 'Plans',
   rpe: 'RPE',
   clinicalDetails: 'Clinical',
   subjectiveAssessment: 'Subjective',

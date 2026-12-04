@@ -6,6 +6,7 @@ import { getNestedValue } from '@/utils/schema-utils';
 import { ARRAY_ITEM_LAYOUTS, FIELD_LABELS, FORM_SECTIONS, NUMBER_FIELDS, SECTION_LABELS, usesCardLayout } from '@/constants';
 import { FormSectionCard } from './form-section-card';
 import { InputField } from './form-renderer.components';
+import { PlansEditor } from './plans-editor';
 import { ArrayItemControls } from '@/components/forms/array-item-controls';
 import {
   isPlanPath,
@@ -99,6 +100,20 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
       // Get current value from state
       const value = path ? getNestedValue(state, path) : state;
 
+      // The follow-up's plan is one purpose-built editor: exercises with duration, comments and sets.
+      if (formKey === 'assessment' && path === 'plan' && !parentIsArray) {
+        return (
+          <FormSectionCard
+            sectionKey={fieldName}
+            title={SECTION_LABELS[fieldName] ?? 'Plans'}
+            defaultOpen={FORM_SECTIONS[formKey as keyof typeof FORM_SECTIONS]?.[0] === fieldName}
+            onReset={() => handleResetField(path)}
+          >
+            <PlansEditor value={value} llmUpdatedFields={llmUpdatedFields} onChange={handleUserChange} />
+          </FormSectionCard>
+        );
+      }
+
       // Check if this field was updated by LLM
       const isLLMUpdated = llmUpdatedFields.has(path);
 
@@ -190,7 +205,7 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
                 const isItemTest = isTestPath(itemPath, formKey);
 
                 return (
-                  <div key={index} className="rounded-xl bg-white border border-stance-steel/8 overflow-hidden mb-2">
+                  <div key={index} className="rounded-xl bg-white border border-stance-steel/15 overflow-hidden mb-2">
                     <div className="p-3">
                       <div className="flex justify-between items-center mb-2">
                         <h3 className="text-[10px] font-bold uppercase tracking-wider text-stance-steel/50">

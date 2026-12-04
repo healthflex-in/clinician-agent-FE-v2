@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import FormRenderer from '../src/components/forms/form-renderer';
 import formSchemas from '../src/schemas/form-schemas';
+import { readFileSync } from 'node:fs';
 
 const followUp = {
   plan: {
@@ -35,17 +36,17 @@ describe('Follow-up renderer', () => {
   it('renders existing exercise data and forwards manual edits', () => {
     const onChange = vi.fn();
     renderFollowUp(onChange);
-    fireEvent.change(screen.getByPlaceholderText(/enter exercise/i), { target: { value: 'Lunges' } });
+    fireEvent.change(screen.getByLabelText('Exercise 1 name'), { target: { value: 'Lunges' } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({
       plan: expect.objectContaining({ plans: expect.arrayContaining([expect.objectContaining({ exercise: 'Lunges' })]) }),
     }));
   });
 
-  it('adds an exercise row without overwriting an existing row', () => {
+  it('adds an exercise without overwriting an existing one', () => {
     const onChange = vi.fn();
     renderFollowUp(onChange);
-    fireEvent.click(screen.getByRole('button', { name: /Add Plan$/i }));
-    expect(screen.getAllByPlaceholderText(/enter exercise/i)).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Exercise' }));
+    expect(screen.getAllByRole('region', { name: /^Exercise \d/ })).toHaveLength(2);
     expect(screen.getByDisplayValue('Squats')).toBeInTheDocument();
     expect(onChange.mock.calls.at(-1)?.[0].plan.plans).toHaveLength(2);
   });
@@ -66,5 +67,39 @@ describe('Follow-up renderer', () => {
     const comments = screen.getAllByPlaceholderText(/enter comments/i).at(-1)!;
     expect(comments.className).toContain('h-12');
     expect(comments.className).toContain('resize-none');
+  });
+
+  it('lays an objective row out as name, unit and value, data type with left and right, then comments', () => {
+    renderFollowUp();
+    openObjective();
+    const wrapper = (placeholder: RegExp) => screen.getAllByPlaceholderText(placeholder)[0].closest('div[class*="col-span"]') as HTMLElement;
+    const grid = wrapper(/enter unit/i).parentElement as HTMLElement;
+    expect(grid.className).toContain('grid-cols-10');
+    expect(wrapper(/enter test name/i).className).toContain('col-span-10');
+    expect(wrapper(/enter unit/i).className).toContain('col-span-5');
+    expect(wrapper(/enter value/i).className).toContain('col-span-5');
+    expect(wrapper(/enter data type/i).className).toContain('col-span-4');
+    expect(wrapper(/enter left/i).className).toContain('col-span-3');
+    expect(wrapper(/enter right/i).className).toContain('col-span-3');
+    expect(wrapper(/enter comments/i).className).toContain('col-span-10');
+    // The narrow boxes get tighter padding so their text is not clipped.
+    expect(screen.getByPlaceholderText(/enter left/i).className).toContain('px-2');
+    expect(screen.getByPlaceholderText(/enter unit/i).className).not.toContain('px-2');
+  });
+
+  it('gives every box in a row the same rounding', () => {
+    renderFollowUp();
+    openObjective();
+    const radius = (el: HTMLElement) => el.className.split(' ').filter((c) => c.startsWith('rounded-'));
+    const boxes = ['enter test name', 'enter unit', 'enter value', 'enter data type', 'enter left', 'enter right']
+      .map((placeholder) => screen.getAllByPlaceholderText(new RegExp(placeholder, 'i'))[0]);
+    boxes.push(screen.getAllByPlaceholderText(/enter comments/i).at(-1)!);
+    boxes.forEach((box) => expect(radius(box)).toEqual(['rounded-xl']));
+  });
+
+  it('keeps the global input default from outranking a component\'s own rounding', () => {
+    const css = readFileSync('src/styles/globalStyles.css', 'utf8');
+    expect(css).toMatch(/:where\(input\[type='text'\]/);
+    expect(css).not.toMatch(/^input\[type='text'\],/m);
   });
 });

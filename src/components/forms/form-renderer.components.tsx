@@ -556,9 +556,11 @@ export const InputField: React.FC<InputFieldProps> = ({
     /(?:^|\.)duration\.value$/.test(path) ||
     path === 'rpe.value';
   const maximum = path === 'rpe.value' ? 10 : undefined;
+  // Data type, left and right share one line on a phone, so their boxes are narrow: a little less padding.
+  const compact = /objectiveAssessment\.tests[.[]\d+\]?\.(dataType|left|right)$/.test(path) ? 'px-2 text-[13px] overflow-hidden text-ellipsis' : '';
   const baseClassName = isLLMUpdated
-    ? 'border-stance-neon/80 bg-stance-neon/15 rounded-xl'
-    : 'border-stance-steel/12 bg-white focus-visible:ring-stance-steel/20 focus-visible:ring-1 text-stance-steel/80 placeholder:text-stance-steel/25 rounded-xl';
+    ? 'border-stance-steel/45 bg-stance-steel/[0.07] rounded-xl'
+    : 'border-stance-steel/20 bg-white focus-visible:ring-stance-steel/20 focus-visible:ring-1 text-stance-steel/80 placeholder:text-stance-steel/25 rounded-xl';
 
   switch (type) {
     case 'number':
@@ -580,7 +582,7 @@ export const InputField: React.FC<InputFieldProps> = ({
               onChange(path, next);
             }}
             value={value === null || value === undefined ? '' : value}
-            className={`${baseClassName} text-sm form-input touch-manipulation`}
+            className={`${baseClassName} text-sm form-input touch-manipulation ${compact}`}
           />
           {isLLMUpdated && (
             <button
@@ -621,7 +623,7 @@ export const InputField: React.FC<InputFieldProps> = ({
             value={value || ''}
             placeholder={placeholder}
             onChange={(e) => onChange(path, e.target.value)}
-            className={`${baseClassName} text-sm form-input touch-manipulation`}
+            className={`${baseClassName} text-sm form-input touch-manipulation ${compact}`}
           />
           {isLLMUpdated && (
             <button

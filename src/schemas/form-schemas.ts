@@ -105,12 +105,10 @@ const formSchemas = {
             unit: '',
           },
           comments: '',
+          // Two blank sets to start; the form adds more when the doctor mentions more.
           set: [
-            {
-              repetitions: 0,
-              load: '',
-              unit: '',
-            },
+            { repetitions: 0, load: '', unit: '' },
+            { repetitions: 0, load: '', unit: '' },
           ],
         },
       ],

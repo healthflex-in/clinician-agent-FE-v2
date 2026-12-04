@@ -100,6 +100,22 @@ describe('follow-up assessment payload', () => {
     expect(assessment.plan.plans[0].duration).toEqual({ value: 5, unit: 'minutes' });
   });
 
+  it('does not save the blank sets the form starts with', () => {
+    const { assessment: saved } = buildReportPayload('assessment', {
+      plan: { advice: '', plans: [{
+        exercise: 'Bike warm-up', comments: '', duration: { value: 5, unit: 'min' },
+        set: [{ repetitions: 0, load: '', unit: '' }, { repetitions: 0, load: '', unit: '' }],
+      }, {
+        exercise: 'Squat', comments: '', duration: { value: 0, unit: '' },
+        set: [{ repetitions: 8, load: '', unit: '' }, { repetitions: 0, load: '', unit: '' }, { repetitions: 0, load: 'red band', unit: '' }],
+      }] },
+    });
+    expect(saved.plan.plans[0].set).toEqual([]);
+    expect(saved.plan.plans[1].set).toEqual([
+      { repetitions: 8, load: '', unit: '' }, { repetitions: 0, load: 'red band', unit: '' },
+    ]);
+  });
+
   it('wraps the objective rows in a one-group array', () => {
     expect(Array.isArray(assessment.objectiveAssessment)).toBe(true);
     expect(assessment.objectiveAssessment).toHaveLength(1);

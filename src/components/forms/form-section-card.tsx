@@ -36,7 +36,7 @@ export const FormSectionCard: React.FC<FormSectionCardProps> = ({
   return (
     <section
       id={`form-section-${sectionKey}`}
-      className="w-full scroll-mt-28 overflow-hidden rounded-2xl border border-stance-steel/10 bg-white shadow-sm"
+      className="w-full scroll-mt-28 overflow-hidden rounded-2xl border border-stance-steel/10 bg-white/80 shadow-sm backdrop-blur-sm"
     >
       <div className="flex items-center gap-2 px-4 py-3 sm:px-5">
         <button

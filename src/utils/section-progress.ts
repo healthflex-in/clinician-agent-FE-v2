@@ -4,8 +4,9 @@ export type SectionProgress = {
   key: string;
   filled: number; // shown numerator: named tests for Objective, filled fields elsewhere
   total: number; // shown denominator: test rows for Objective, all fields elsewhere
-  fieldsFilled: number; // field counts, used for the overall percentage
+  fieldsFilled: number; // field counts
   fieldsTotal: number;
+  captured: boolean; // the section has something in it: a named test for Objective, any entry elsewhere
 };
 
 const isFilled = (value: unknown): boolean => {
@@ -49,8 +50,9 @@ export function sectionProgress(schema: any, formData: any, formKey: string): Se
           total: Math.max(rows.length, 1),
           fieldsFilled: filled,
           fieldsTotal: fills.length,
+          captured: named > 0,
         };
       }
-      return { key, filled, total: fills.length, fieldsFilled: filled, fieldsTotal: fills.length };
+      return { key, filled, total: fills.length, fieldsFilled: filled, fieldsTotal: fills.length, captured: filled > 0 };
     });
 }

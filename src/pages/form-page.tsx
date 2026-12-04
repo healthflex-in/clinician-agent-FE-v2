@@ -20,6 +20,10 @@ import { VoiceRecorderSection } from '@/components/audio';
 // Phase 3: Form Management
 import { useFormManagement } from '@/hooks';
 import { FormSection } from '@/components/sections';
+import { ProgressRibbon } from '@/components/forms/progress-ribbon';
+import { FormTitle, PageHeader } from '@/components/layout/page-header';
+import { AUTO_SUBMIT_ENABLED, usesCardLayout } from '@/constants';
+import { sectionProgress } from '@/utils/section-progress';
 
 // Import global styles
 import '@/styles/globalStyles.css';
@@ -39,6 +43,7 @@ const FormPage = () => {
   } = useParams<FormPageParams>();
 
   const formRendererRef = React.useRef<FormRendererRef>(null);
+  const pageTitle = formKey === 'firstAssessment' ? 'First Assessment' : formKey === 'assessment' ? 'Follow-up Assessment' : formKey;
 
   // Initialize schema based on formKey
   const schema =
@@ -196,45 +201,20 @@ const FormPage = () => {
           }}
         />
 
-        {/* Header — matches customer-agent-fe exactly */}
-        <header className="bg-stance-steel/80 backdrop-blur-md z-10">
-          <div className="max-w-5xl mx-auto px-4 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-              <img src="/logo-white.png" alt="Stance Health" className="h-6 w-auto sm:h-7" />
-              <div className="hidden w-px h-5 bg-white/15 sm:block" />
-              <div className="flex min-w-0 flex-col leading-none">
-                <span className="hidden text-[9px] uppercase tracking-[0.18em] text-white/35 font-semibold sm:block">Clinician Agent</span>
-                <span className="font-display truncate text-sm font-bold text-white mt-0.5 sm:text-base">
-                  {formKey.charAt(0).toUpperCase() + formKey.slice(1)} Form
-                </span>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              <div className="min-w-0 max-w-[9rem] text-right sm:max-w-none">
-                <span className="text-[9px] uppercase tracking-[0.18em] text-white/35 font-semibold block">Patient</span>
-                <span className="block truncate text-sm font-semibold text-white/80">{patientName || 'Unknown'}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className={`h-1.5 w-1.5 rounded-full ${isConnected ? 'bg-stance-neon' : 'bg-yellow-400 animate-pulse'}`} />
-              </div>
-            </div>
-          </div>
-        </header>
+        <PageHeader patientName={patientName} isConnected={isConnected} />
 
-        <main className="flex-1 flex flex-col overflow-hidden relative">
-          {/* Background accents */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-5xl h-full pointer-events-none overflow-hidden opacity-10">
-            <div className="absolute -top-24 -left-24 w-96 h-96 bg-stance-neon rounded-full blur-[128px]" />
-            <div className="absolute top-1/2 -right-24 w-64 h-64 bg-stance-stone rounded-full blur-[96px]" />
-          </div>
+        {/* Panel: a straight edge under the bar, a soft gradient in its lower part, progress under the title */}
+        <div className="stance-panel relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <FormTitle title={pageTitle} />
+          {usesCardLayout(formKey) && <ProgressRibbon sections={sectionProgress(schema, formData, formKey)} />}
 
-          {/* Card — flex column so form scrolls, recorder+actions stick at bottom */}
-          <div className="flex-1 min-h-0 flex flex-col bg-[#F0F3F8] bg-[radial-gradient(circle_at_top_left,_rgba(221,254,113,0.35),_transparent_45%),radial-gradient(circle_at_bottom_right,_rgba(173,220,236,0.4),_transparent_50%)] shadow-[0_-8px_32px_rgba(0,0,0,0.2)] rounded-t-[32px] md:rounded-t-[48px] mt-2">
+        <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col">
 
             {/* Scrollable form area */}
             <div className="flex-1 min-h-0 overflow-y-auto
                             [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-stance-steel/20 [&::-webkit-scrollbar-thumb]:rounded-full">
-              <div className="max-w-3xl mx-auto px-6 py-8 space-y-6">
+              <div className="mx-auto max-w-3xl space-y-6 px-4 pb-6 pt-3 sm:px-5">
                 <FormSection
                   key={`${appointmentId}:${formKey}:${resetVersion}`}
                   schema={schema}
@@ -258,7 +238,7 @@ const FormPage = () => {
                   onPlanTranscriptionClear={handlePlanTranscriptionClear}
                   onTranscriptionProcess={handleFieldTranscriptionProcess}
                   onSectionTranscriptionClear={handleSectionTranscriptionClear}
-                  autoSubmitOnLLMUpdate={true}
+                  autoSubmitOnLLMUpdate={AUTO_SUBMIT_ENABLED}
                   autoSubmitDelay={3000}
                 />
               </div>
@@ -312,7 +292,7 @@ const FormPage = () => {
                       void handleFormSubmit(currentFormData);
                     }}
                     disabled={isSubmitting}
-                    className="flex items-center gap-2 h-10 px-6 bg-stance-steel text-white text-sm font-bold rounded-xl hover:bg-stance-steel/90 active:scale-[0.98] transition-all shadow-md ring-2 ring-stance-neon ring-offset-2 ring-offset-[#F0F3F8] disabled:opacity-50"
+                    className="flex items-center gap-2 h-10 px-6 bg-stance-steel text-white text-sm font-bold rounded-xl hover:bg-stance-steel/90 active:scale-[0.98] transition-all shadow-md ring-2 ring-stance-neon ring-offset-2 ring-offset-[#F5F8F5] disabled:opacity-50"
                   >
                     {isSubmitting ? 'Saving...' : 'Save Assessment'}
                     {!isSubmitting && <span className="text-stance-neon">→</span>}
@@ -323,6 +303,7 @@ const FormPage = () => {
 
           </div>
         </main>
+        </div>
       </div>
     </ThemeProvider>
   );

@@ -2,8 +2,6 @@ import React from 'react';
 
 import { RecordingMode } from '@/hooks';
 import { FormRenderer } from '@/components/forms';
-import { FormProgress } from '@/components/forms/form-progress';
-import { sectionProgress } from '@/utils/section-progress';
 import { FormRendererRef } from '@/types/form-renderer.types';
 import { usesCardLayout } from '@/constants';
 import { isPlanPath, isTestPath } from '@/utils/form-renderer.utils';
@@ -119,9 +117,7 @@ export const FormSection: React.FC<FormSectionProps> = ({
 
   return (
     <div className="space-y-4">
-      {usesCardLayout(formKey) ? (
-        <FormProgress sections={sectionProgress(schema, formData, formKey)} />
-      ) : (
+      {!usesCardLayout(formKey) && (
         <span className="text-xs font-bold uppercase tracking-[0.18em] text-stance-steel/40">
           {formKey.charAt(0).toUpperCase() + formKey.slice(1)} Form
         </span>

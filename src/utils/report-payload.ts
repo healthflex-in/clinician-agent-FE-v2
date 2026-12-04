@@ -166,11 +166,12 @@ function followUpPlan(plan: any) {
     plans: rows.map((row: any) => ({
       exercise: text(row?.exercise),
       comments: text(row?.comments),
+      // The form starts every exercise with blank sets; only sets with something in them are saved.
       set: (Array.isArray(row?.set) ? row.set : []).map((set: any) => ({
         repetitions: wholeNumber(set?.repetitions, 'Repetitions') ?? 0,
         load: text(set?.load),
         unit: text(set?.unit),
-      })),
+      })).filter((set: any) => set.repetitions || set.load.trim() || set.unit.trim()),
       duration: { value: wholeNumber(row?.duration?.value, 'Duration') ?? 0, unit: text(row?.duration?.unit) },
     })).filter((row: any) => row.exercise.trim() || row.comments.trim()),
   };

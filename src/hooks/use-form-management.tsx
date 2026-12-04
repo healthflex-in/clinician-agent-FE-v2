@@ -13,6 +13,7 @@ import {
 } from '../utils/api';
 import { mapRecordsToForm } from '@/utils/records-to-form';
 import { normalizeObjectiveAssessment } from '@/utils/form-renderer.utils';
+import { AUTO_SUBMIT_ENABLED } from '@/constants';
 import { clearFormDraft, loadFormDraft, saveFormDraft } from '@/utils/form-draft';
 
 type UseFormManagementProps = {
@@ -336,6 +337,7 @@ export const useFormManagement = ({
   // before GraphQL is updated. Once initialization has restored that draft,
   // resume the interrupted save so the Dashboard and Agent converge again.
   React.useEffect(() => {
+    if (!AUTO_SUBMIT_ENABLED) return; // the restored draft stays in the form; the clinician saves it with Save
     if (!isInitialLoadComplete || !reportId || !restoredDraftToSave || !appointmentId) return;
 
     const snapshot = restoredDraftToSave;

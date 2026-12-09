@@ -25,6 +25,7 @@ import { NoteView } from '@/components/forms/note-view';
 import { FormTitle, PageHeader } from '@/components/layout/page-header';
 import { AUTO_SUBMIT_ENABLED, usesCardLayout } from '@/constants';
 import { sectionProgress } from '@/utils/section-progress';
+import { saveButtonState } from '@/utils/save-button';
 
 // Import global styles
 import '@/styles/globalStyles.css';
@@ -119,6 +120,8 @@ const FormPage = () => {
     formData,
     formRendererRef, // FIXED: Pass the ref
   });
+
+  const saveState = saveButtonState({ isSubmitting, isProcessing });
 
   // Full reset: clear the renderer's internal reducer (what the fields actually
   // render from) AND the parent form state / localStorage. Clearing only the
@@ -302,11 +305,11 @@ const FormPage = () => {
                       formRendererRef.current?.cancelPendingAutoSubmit();
                       void handleFormSubmit(currentFormData);
                     }}
-                    disabled={isSubmitting}
+                    disabled={saveState.disabled}
                     className="flex items-center gap-2 h-10 px-6 bg-stance-steel text-white text-sm font-bold rounded-xl hover:bg-stance-steel/90 active:scale-[0.98] transition-all shadow-md ring-2 ring-stance-neon ring-offset-2 ring-offset-[#F5F8F5] disabled:opacity-50"
                   >
-                    {isSubmitting ? 'Saving...' : 'Save Assessment'}
-                    {!isSubmitting && <span className="text-stance-neon">→</span>}
+                    {saveState.label}
+                    {!saveState.disabled && <span className="text-stance-neon">→</span>}
                   </button>
                 </div>
               </div>

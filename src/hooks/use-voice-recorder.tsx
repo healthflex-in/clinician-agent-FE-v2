@@ -12,6 +12,15 @@ interface UseVoiceRecorderProps {
   microphonePermission: 'checking' | 'granted' | 'denied' | 'prompt';
 }
 
+// Same content, whatever order the keys came back in.
+const stable = (value: any): any =>
+  Array.isArray(value)
+    ? value.map(stable)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])]))
+      : value;
+const sameForm = (a: unknown, b: unknown): boolean => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+
 export const useVoiceRecorder = ({
   formKey,
   formData,
@@ -88,11 +97,13 @@ export const useVoiceRecorder = ({
             toast({ title: 'Form changed during processing', description: 'Your manual edits were kept. Process the instruction again to apply it to the current form.' });
             return false;
           }
-          formRendererRef.current.updateFormWithLLMData(data);
+          // Nothing the clinician said changed the form: say so instead of "updated".
+          const unchanged = sameForm(current, data.formData);
+          if (!unchanged) formRendererRef.current.updateFormWithLLMData(data);
 
           setTranscriptText('');
           setAudioRecorderKey((prev) => prev + 1);
-          return;
+          return unchanged ? 'unchanged' : undefined;
         }
 
         // For any other form data, just clear processing state

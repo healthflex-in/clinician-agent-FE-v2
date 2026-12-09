@@ -25,6 +25,26 @@ describe('socket request lifecycle', () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+  it('says "Form Updated" only when the form changed, and "No changes" when it did not', () => {
+    const onFormData = vi.fn();
+    const { result } = renderHook(() => useWebSocket({ url: 'ws://test/ws', onFormData }));
+    act(() => { result.current.connect(); });
+    const socket = FakeSocket.instances[0];
+    act(() => socket.open());
+    const send = () => {
+      act(() => { result.current.sendAudio('YQ==', { plan: {} }); });
+      const requestId = socket.sent.at(-1).requestId;
+      act(() => socket.receive({ requestId, payloadType: 'structured', formData: { plan: {} } }));
+    };
+    toast.mockClear(); onFormData.mockReturnValue(undefined); send();
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Form Updated' }));
+    toast.mockClear(); onFormData.mockReturnValue('unchanged'); send();
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No changes' }));
+    expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Form Updated' }));
+    toast.mockClear(); onFormData.mockReturnValue(false); send();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it('stays busy after transcription, delivers the form once, and ignores obsolete followups', () => {
     const onFormData = vi.fn();
     const { result } = renderHook(() => useWebSocket({ url: 'ws://test/ws', onFormData }));

@@ -45,6 +45,38 @@ describe('AI response versus manual edits', () => {
   });
 });
 
+describe('a recording that changes nothing', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('does not touch the form and reports that nothing changed, whatever order the keys come back in', () => {
+    const current = { plan: { advice: 'original', plans: [] }, rpe: { value: 0 } };
+    const update = vi.fn();
+    const ref = { current: { getFormData: () => current, updateFormWithLLMData: update } };
+    const { result } = renderHook(() => useVoiceRecorder({
+      formKey: 'assessment', formData: current, formRendererRef: ref, microphonePermission: 'granted',
+    }));
+    act(() => result.current.handleAudioEncoded('YQ=='));
+    let outcome: unknown;
+    act(() => { outcome = mocks.options.onFormData({ payloadType: 'structured', formData: { rpe: { value: 0 }, plan: { plans: [], advice: 'original' } } }); });
+    expect(outcome).toBe('unchanged');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('still applies a response that changed something', () => {
+    const current = { plan: { advice: 'original' } };
+    const update = vi.fn();
+    const ref = { current: { getFormData: () => current, updateFormWithLLMData: update } };
+    const { result } = renderHook(() => useVoiceRecorder({
+      formKey: 'assessment', formData: current, formRendererRef: ref, microphonePermission: 'granted',
+    }));
+    act(() => result.current.handleAudioEncoded('YQ=='));
+    let outcome: unknown;
+    act(() => { outcome = mocks.options.onFormData({ payloadType: 'structured', formData: { plan: { advice: 'AI change' } } }); });
+    expect(outcome).toBeUndefined();
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('socket connection on load', () => {
   type Permission = 'checking' | 'granted' | 'denied' | 'prompt';
   const render = (initial: Permission) => renderHook(

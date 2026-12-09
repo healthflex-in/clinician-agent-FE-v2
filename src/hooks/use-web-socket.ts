@@ -9,7 +9,8 @@ interface WebSocketOptions {
   onOpen?: () => void;
   onClose?: () => void;
   onError?: (error: Event) => void;
-  onFormData?: (formData: any) => void | boolean;
+  /** false: not applied (the form was edited meanwhile). 'unchanged': applied, but nothing in the form changed. */
+  onFormData?: (formData: any) => void | boolean | 'unchanged';
   onPartial?: (text: string) => void;
 }
 
@@ -147,7 +148,8 @@ export function useWebSocket(options: WebSocketOptions) {
             finishRequest();
             // Exactly one normalized callback, including for older snake-case responses.
             const applied = callbacks.current.onFormData?.({ ...data, payloadType: 'structured', formData: receivedForm });
-            if (applied !== false) toast({ title: 'Form Updated', description: 'Form data has been processed and updated' });
+            if (applied === 'unchanged') toast({ title: 'No changes', description: 'That recording did not change the form' });
+            else if (applied !== false) toast({ title: 'Form Updated', description: 'Form data has been processed and updated' });
           }
           if (data.suggestions !== undefined) setSuggestions(data.suggestions);
           if (data.realTimeRecommendations !== undefined) setRecommendations(data.realTimeRecommendations);

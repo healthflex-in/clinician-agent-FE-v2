@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessmentToForm, firstAssessmentToForm, hasPersistedAgentChanges } from './first-assessment';
+import { assessmentToForm, FIRST_ASSESSMENT_FIELDS, firstAssessmentToForm, hasPersistedAgentChanges, toDashboardFirstAssessment } from './first-assessment';
 import { buildReportPayload } from './report-payload';
 
 describe('first assessment round trip', () => {
@@ -47,14 +47,39 @@ describe('first assessment round trip', () => {
     const saved = {
       clinicalDetails: { chiefComplaints: 'Pain', clientHistory: 'History', nprs: '7' },
       subjectiveAssessment: { assessment: 'Pain: 5/10' },
-      objectiveAssessment: { tests: [{ testName: 'ROM', unitName: 'degrees', value: '', left: 'Positive', right: '17.5', dataType: 'B/L', comments: '' }] },
+      objectiveAssessment: { tests: [
+        { objectId: '696a12195d653bf6cbb79a33', testName: 'Belly Press', unitName: '', dataType: 'B/L : Positive/ Negative', leftPositiveNegative: 'POSITIVE', rightPositiveNegative: 'NEGATIVE', comments: '' },
+        { testName: 'ROM', unitName: 'degrees', right: '17.5', dataType: 'B/L', comments: '' },
+      ] },
       patientGoals: { shortTermGoals: [{ goal: 'Run', targetDate: '2027-01-01' }], longTermGoals: [] },
       provisionalDiagnosis: { diagnosis: 'Lumbar strain' },
-      recommendations: [{ sessionType: 'Physiotherapy', frequency: 2, sessionCount: 8 }],
+      recommendations: [{ sessionType: 'PHYSIOTHERAPY', frequency: 'WEEKLY', sessionCount: 8 }],
       advice: { advice: 'Rest' },
       doctorsNote: '',
     };
-    expect(buildReportPayload('firstAssessment', firstAssessmentToForm(saved))).toEqual({ firstAssessment: saved });
+    // The same two steps the app takes when it opens a saved First Assessment.
+    const form = toDashboardFirstAssessment(firstAssessmentToForm(saved));
+    expect(buildReportPayload('firstAssessment', form)).toEqual({ firstAssessment: saved });
+  });
+  it('opens a report saved before the lists existed: free-text type and a per-week number', () => {
+    const form: any = toDashboardFirstAssessment(firstAssessmentToForm({ recommendations: [{ sessionType: 'Physio', frequency: 2, sessionCount: 6 }] }));
+    expect(form.recommendations).toEqual([{ sessionType: 'PHYSIOTHERAPY', frequency: 'WEEKLY', sessionCount: 6 }]);
+  });
+  it('shows a saved First Assessment result as a word, and keeps the catalogue id', () => {
+    const form: any = firstAssessmentToForm({ objectiveAssessment: { tests: [
+      { objectId: 'abc', testName: 'Belly Press', dataType: 'B/L : Positive/ Negative', leftPositiveNegative: 'POSITIVE', rightPositiveNegative: 'NEGATIVE', comments: '' },
+      { testName: 'Grip', dataType: 'Unilateral', value: '31' },
+    ] } });
+    const [belly, grip] = toDashboardFirstAssessment(form).objectiveAssessment.tests;
+    expect(belly).toEqual({ objectId: 'abc', testName: 'Belly Press', value: '', dataType: 'B/L : Positive/ Negative', left: 'Positive', right: 'Negative', comments: '' });
+    expect(grip).toMatchObject({ testName: 'Grip', value: '31', left: '', right: '' });
+    // Loading twice changes nothing more.
+    expect(toDashboardFirstAssessment(toDashboardFirstAssessment(form)).objectiveAssessment.tests).toEqual([belly, grip]);
+  });
+  it('asks the API for the catalogue id and the result fields of a First Assessment test', () => {
+    for (const field of ['objectId', 'positiveNegative', 'leftPositiveNegative', 'rightPositiveNegative']) {
+      expect(FIRST_ASSESSMENT_FIELDS).toContain(field);
+    }
   });
   it('rejects multiple groups rather than silently discarding one', () => {
     expect(() => firstAssessmentToForm({ objectiveAssessments: [{tests:[]},{tests:[]}] })).toThrow();

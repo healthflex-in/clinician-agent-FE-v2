@@ -44,7 +44,7 @@ const formSchemas = {
     recommendations: [
       {
         sessionType: '',
-        frequency: null, // number, blank until entered
+        frequency: null, // DAILY | WEEKLY | MONTHLY | ONE_TIME, blank until chosen
         sessionCount: null, // number, blank until entered
       },
     ],

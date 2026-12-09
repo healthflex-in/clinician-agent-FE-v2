@@ -7,7 +7,8 @@ const API_FIELDS = {
   root: ['clinicalDetails', 'subjectiveAssessment', 'objectiveAssessment', 'patientGoals',
     'provisionalDiagnosis', 'recommendations', 'advice', 'doctorsNote'],
   clinicalDetails: ['chiefComplaints', 'clientHistory', 'nprs'],
-  objectiveTest: ['testName', 'unitName', 'value', 'left', 'right', 'dataType', 'comments', 'objectId'],
+  objectiveTest: ['testName', 'unitName', 'value', 'left', 'right', 'dataType', 'comments', 'objectId',
+    'positiveNegative', 'leftPositiveNegative', 'rightPositiveNegative'],
   goal: ['goal', 'targetDate'],
   recommendation: ['sessionType', 'frequency', 'sessionCount'],
 };
@@ -24,7 +25,7 @@ describe('first assessment save payload', () => {
     ] },
     patientGoals: { shortTermGoals: [{ goal: 'Run', targetDate: '' }], longTermGoals: [] },
     provisionalDiagnosis: { diagnosis: 'Strain' },
-    recommendations: [{ sessionType: 'Physio', frequency: 2, sessionCount: 2.4 }],
+    recommendations: [{ sessionType: 'PHYSIOTHERAPY', frequency: 'ONE_TIME', sessionCount: 2.4 }],
     advice: { advice: 'Rest' },
     doctorsNote: '',
   };
@@ -34,19 +35,81 @@ describe('first assessment save payload', () => {
     expect(sortedKeys(firstAssessment).every((key) => API_FIELDS.root.includes(key))).toBe(true);
     expect(sortedKeys(firstAssessment.clinicalDetails)).toEqual([...API_FIELDS.clinicalDetails].sort());
     expect(sortedKeys(firstAssessment.patientGoals.shortTermGoals[0])).toEqual([...API_FIELDS.goal].sort());
-    firstAssessment.objectiveAssessment.tests.forEach((test: object) =>
-      // objectId is sent only for catalogue tests, so it is optional here.
-      expect(sortedKeys(test).filter((key) => key !== 'objectId')).toEqual(
-        API_FIELDS.objectiveTest.filter((key) => key !== 'objectId').sort()));
+    const always = ['testName', 'unitName', 'dataType', 'comments'];
+    firstAssessment.objectiveAssessment.tests.forEach((test: object) => {
+      // objectId, the result fields and the measurements are sent only when they have something in them.
+      expect(sortedKeys(test).every((key) => API_FIELDS.objectiveTest.includes(key))).toBe(true);
+      expect(always.every((key) => key in test)).toBe(true);
+    });
     firstAssessment.recommendations.forEach((row: object) =>
       expect(sortedKeys(row)).toEqual([...API_FIELDS.recommendation].sort()));
   });
 
-  it('keeps Positive and Negative results as text and sends whole session counts', () => {
+  it('moves Positive and Negative results into the result fields and sends whole session counts', () => {
     const { firstAssessment } = buildReportPayload('firstAssessment', form);
-    expect(firstAssessment.objectiveAssessment.tests[0].value).toBe('88');
-    expect(firstAssessment.objectiveAssessment.tests[0].left).toBe('Negative');
-    expect(firstAssessment.recommendations[0]).toEqual({ sessionType: 'Physio', frequency: 2, sessionCount: 2 });
+    const [phalen] = firstAssessment.objectiveAssessment.tests;
+    expect(phalen.value).toBe('88');
+    expect(phalen).toMatchObject({ leftPositiveNegative: 'NEGATIVE', rightPositiveNegative: 'NEGATIVE' });
+    expect('left' in phalen || 'right' in phalen).toBe(false);
+    expect(firstAssessment.recommendations[0]).toEqual({ sessionType: 'PHYSIOTHERAPY', frequency: 'ONE_TIME', sessionCount: 2 });
+  });
+
+  describe('Positive/Negative results of a First Assessment test', () => {
+    const tests = (rows: object[]) => buildReportPayload('firstAssessment', {
+      objectiveAssessment: { tests: rows },
+    }).firstAssessment.objectiveAssessment.tests;
+    const bl = 'B/L : Positive/ Negative';
+
+    it('goes in the dashboard result fields, one per side, and not also as text', () => {
+      const [belly] = tests([{ testName: 'Belly Press', dataType: bl, left: 'Positive', right: 'Negative' }]);
+      expect(belly).toMatchObject({ leftPositiveNegative: 'POSITIVE', rightPositiveNegative: 'NEGATIVE' });
+      expect('left' in belly || 'right' in belly).toBe(false);
+      expect(belly.positiveNegative).toBeUndefined();
+    });
+
+    it('ignores case and spaces', () => {
+      const [row] = tests([{ testName: 'X', dataType: bl, left: ' negative ', right: 'POSITIVE' }]);
+      expect(row).toMatchObject({ leftPositiveNegative: 'NEGATIVE', rightPositiveNegative: 'POSITIVE' });
+    });
+
+    it('gives a single-result test one result', () => {
+      const [fromValue, fromLeft] = tests([
+        { testName: 'A', dataType: 'Positive/Negative', value: 'Positive' },
+        { testName: 'B', dataType: 'Positive/Negative', left: 'Negative' },
+      ]);
+      expect(fromValue.positiveNegative).toBe('POSITIVE');
+      expect('value' in fromValue).toBe(false);
+      expect(fromValue.leftPositiveNegative).toBeUndefined();
+      expect(fromLeft.positiveNegative).toBe('NEGATIVE');
+      expect('left' in fromLeft).toBe(false);
+    });
+
+    it('leaves a measurement as text and adds no result field', () => {
+      const [rom] = tests([{ testName: 'Shoulder External Rotation Range', dataType: 'Bilateral', unitName: 'degrees', left: 102, right: '100' }]);
+      expect(rom).toMatchObject({ left: '102', right: '100' });
+      expect(Object.keys(rom).filter((key) => key.includes('PositiveNegative') || key === 'positiveNegative')).toEqual([]);
+    });
+
+    it('never sends an empty measurement, which the dashboard would read as NaN', () => {
+      const [row] = tests([{ testName: 'Grip', dataType: 'Bilateral', value: '', left: '', right: '31' }]);
+      expect(row).toMatchObject({ right: '31' });
+      expect('value' in row || 'left' in row).toBe(false);
+    });
+
+    it('keeps the catalogue id and sends no empty result fields', () => {
+      const [row] = tests([{ objectId: 'abc', testName: 'Belly Press', dataType: bl, left: 'Negative', right: '' }]);
+      expect(row.objectId).toBe('abc');
+      expect(row.leftPositiveNegative).toBe('NEGATIVE');
+      expect('rightPositiveNegative' in row).toBe(false);
+    });
+  });
+
+  it('sends a goal target date only as a date, never as text', () => {
+    const goals = (dates: string[]) => buildReportPayload('firstAssessment', {
+      patientGoals: { shortTermGoals: dates.map((targetDate) => ({ goal: 'Fix the shoulder', targetDate })), longTermGoals: [] },
+    }).firstAssessment.patientGoals.shortTermGoals.map((row: any) => row.targetDate);
+    expect(goals(['2027-01-09', '2027-01-09T00:00:00.000Z', '1 month', 'soon', '', '2027-02-30', '3 months']))
+      .toEqual(['2027-01-09', '2027-01-09', '', '', '', '', '']);
   });
 });
 

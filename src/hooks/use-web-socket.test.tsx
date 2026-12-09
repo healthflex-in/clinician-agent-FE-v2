@@ -85,4 +85,35 @@ describe('socket request lifecycle', () => {
     expect(next.sent.at(-1).processingSessionId).not.toBe(old.processingSessionId);
     expect(next.sent.at(-1).AppointmentId).toBe('visit');
   });
+
+  it('treats the end of a live recording as a request in flight, so the transcript is not sent a second time', () => {
+    const onFormData = vi.fn();
+    const { result } = renderHook(() => useWebSocket({ url: 'ws://test/ws', onFormData }));
+    act(() => result.current.connect());
+    const socket = FakeSocket.instances[0];
+    act(() => socket.open());
+    act(() => { result.current.startAudioStream('s1'); });
+    act(() => { expect(result.current.endAudioStream('s1', { formData: { plan: {} } })).toBe(true); });
+    expect(socket.sent.at(-1)).toMatchObject({ payloadType: 'audio_stream', action: 'end' });
+    expect(result.current.isProcessing).toBe(true);
+    // The live path already maps the form on the server. A second request would run the AI again.
+    const sentBefore = socket.sent.length;
+    act(() => { expect(result.current.processTranscription('same words', { plan: {} })).toBe(false); });
+    expect(socket.sent).toHaveLength(sentBefore);
+    // Live replies carry no request id. The form ends the request.
+    act(() => socket.receive({ payloadType: 'transcription', transcription: 'same words', processingComplete: false }));
+    expect(result.current.isProcessing).toBe(true);
+    act(() => socket.receive({ payloadType: 'structured', formData: { plan: { advice: 'walk' } } }));
+    expect(result.current.isProcessing).toBe(false);
+    expect(onFormData).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows one "Form Updated" toast per form message', () => {
+    const { result } = renderHook(() => useWebSocket({ url: 'ws://test/ws', onFormData: () => true }));
+    act(() => result.current.connect());
+    const socket = FakeSocket.instances[0];
+    act(() => socket.open());
+    act(() => socket.receive({ payloadType: 'structured', formData: { plan: {} } }));
+    expect(toast.mock.calls.filter(([t]) => t.title === 'Form Updated')).toHaveLength(1);
+  });
 });

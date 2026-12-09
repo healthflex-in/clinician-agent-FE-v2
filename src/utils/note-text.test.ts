@@ -34,7 +34,7 @@ describe('note text', () => {
     expect(note[0].advice).toBe('Rest');
     expect(note[0].exercises?.[0].sets).toEqual([{ set: 1, reps: '10', load: 'Red' }]);
     expect(isEmptySection(note[1])).toBe(true);
-    expect(note[3].paragraphs).toEqual(['RPE 7 out of 10']);
+    expect(note[3].paragraphs).toEqual(['7']);
   });
 
   it('keeps Plans empty until something is dictated', () => {
@@ -48,7 +48,7 @@ describe('note text', () => {
       { label: 'Clinical history', value: '' },
       { label: 'NPRS', value: '6 out of 10' },
     ]);
-    expect(note.find((s) => s.title === 'Recommendations')?.items).toEqual(['Physio: 2 per week, 6 sessions']);
+    expect(note.find((s) => s.title === 'Recommendations')?.items).toEqual(['Physiotherapy: Weekly, 6 sessions']);
   });
 
   it('reads goals and recommendations the backend sends as plain strings', () => {

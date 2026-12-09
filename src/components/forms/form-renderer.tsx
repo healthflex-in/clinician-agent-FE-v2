@@ -365,11 +365,19 @@ export const FormRenderer = React.forwardRef<
       onChange,
     ]);
 
+    // A clinician's own edit. It goes through the same reducer as everything else, so Save, the
+    // progress ribbon and the saved draft all see it.
+    const updateField = React.useCallback(
+      (path: string, value: any) => formState.dispatch({ type: 'UPDATE_FIELD', path, value }),
+      [formState.dispatch]
+    );
+
     // Expose methods to parent via ref
     React.useImperativeHandle(
       ref,
       () => ({
         getFormData: () => formState.state,
+        updateField,
         cancelPendingAutoSubmit: submitHandlers.cancelAutoSubmit,
         updateFormWithLLMData: llmUpdateHandler.updateFormWithLLMData,
         updatePlanTranscription: transcriptionHandlers.updatePlanTranscription,
@@ -388,6 +396,7 @@ export const FormRenderer = React.forwardRef<
         transcriptionHandlers,
         resetProcessedState,
         resetForm,
+        updateField,
       ]
     );
 

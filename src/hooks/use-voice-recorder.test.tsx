@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useVoiceRecorder } from './use-voice-recorder';
 
 const mocks = vi.hoisted(() => ({
@@ -42,5 +42,37 @@ describe('AI response versus manual edits', () => {
     const response = { payloadType: 'structured', formData: { plan: { advice: 'AI change' } } };
     act(() => mocks.options.onFormData(response));
     expect(update).toHaveBeenCalledExactlyOnceWith(response);
+  });
+});
+
+describe('socket connection on load', () => {
+  type Permission = 'checking' | 'granted' | 'denied' | 'prompt';
+  const render = (initial: Permission) => renderHook(
+    ({ permission }: { permission: Permission }) => useVoiceRecorder({
+      formKey: 'assessment', formData: {}, formRendererRef: { current: null }, microphonePermission: permission,
+    }),
+    { initialProps: { permission: initial } },
+  );
+
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('connects once when the microphone check finishes, not before', () => {
+    vi.stubEnv('VITE_ENABLE_AUDIO_UPLOAD', 'false'); // .env.local turns it on for developers
+    const { rerender } = render('checking');
+    expect(mocks.connect).not.toHaveBeenCalled();
+    rerender({ permission: 'granted' });
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+    expect(mocks.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('keeps the same socket when upload testing connects before the permission is known', () => {
+    vi.stubEnv('VITE_ENABLE_AUDIO_UPLOAD', 'true');
+    const { rerender } = render('checking');
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+    rerender({ permission: 'granted' });
+    // Reconnecting here opened a second socket and showed "Connected" twice.
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+    expect(mocks.disconnect).not.toHaveBeenCalled();
   });
 });

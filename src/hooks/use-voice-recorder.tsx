@@ -157,12 +157,16 @@ export const useVoiceRecorder = ({
 
   // Upload testing does not require microphone permission, but it uses the
   // same authenticated WebSocket processing path as a live recording.
+  // Depend on the decision, not on the permission state: with upload testing on, the socket opens
+  // while the permission is still 'checking'. Re-running when it later becomes 'granted' closed
+  // that socket and opened a second one, so "Connected" showed twice on every load.
+  const shouldConnect = audioUploadEnabled || microphonePermission === 'granted';
   React.useEffect(() => {
-    if (microphonePermission !== 'granted' && !audioUploadEnabled) return;
+    if (!shouldConnect) return;
 
     connect();
     return () => disconnect();
-  }, [audioUploadEnabled, connect, disconnect, microphonePermission]);
+  }, [shouldConnect, connect, disconnect]);
 
   const resetSession = React.useCallback(() => {
     disconnect(); // Detach old socket callbacks before discarding any response.

@@ -2,6 +2,8 @@ import React from 'react';
 
 import { buildNote, isEmptySection, NoteTable } from '@/utils/note-text';
 
+import { EditField, NoteEditor } from './note-editor';
+
 const SUB_HEADING = 'text-sm font-semibold text-stance-steel/70';
 const TABLE_HEAD = 'pb-1 pr-3 text-left text-xs font-semibold text-stance-steel/55';
 const TABLE_ROW = 'border-t border-stance-steel/10';
@@ -32,7 +34,9 @@ const ObjectiveTable: React.FC<{ table: NoteTable }> = ({ table }) => (
  * Version B: the dictated assessment as a plain note, one heading per section. It reads the same form
  * state the form does, so dictation, the progress ribbon and Save behave exactly as before.
  */
-export const NoteView: React.FC<{ formKey: string; formData: any }> = ({ formKey, formData }) => {
+export const NoteView: React.FC<{ formKey: string; formData: any; onEdit?: EditField }> = ({ formKey, formData, onEdit }) => {
+  // With an edit handler the note is editable text; without one it is read-only text.
+  if (onEdit) return <NoteEditor formKey={formKey} formData={formData} onEdit={onEdit} />;
   const sections = buildNote(formKey, formData);
   const anyText = sections.some((section) => !isEmptySection(section));
   const seen = new Set<string>();

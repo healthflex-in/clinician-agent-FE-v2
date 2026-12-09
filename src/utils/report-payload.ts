@@ -1,4 +1,6 @@
 /** One serializer for manual and automatic report saves. */
+import { toFrequency, toSessionType } from './recommendation-options';
+
 const OMIT = new Set(['record', '__typename', '_id', 'createdAt', 'updatedAt']);
 
 function clean(value: any, key = ''): any {
@@ -27,11 +29,56 @@ const numberOrNull = (value: any): number | null => {
   if (!Number.isFinite(parsed)) throw new Error('Recommendation numbers must be valid numbers');
   return parsed;
 };
+/** A goal's target date goes to the dashboard as a date (YYYY-MM-DD), never as text such as "1 month". */
+const goalDate = (value: unknown): string => {
+  const raw = text(value).trim();
+  const date = /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : '';
+  return date && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date ? date : '';
+};
 const goalRows = (rows: any): { goal: string; targetDate: string }[] =>
   (Array.isArray(rows) ? rows : []).map((row: any) => ({
     goal: text(row?.goal),
-    targetDate: text(row?.targetDate),
+    targetDate: goalDate(row?.targetDate),
   }));
+
+/**
+ * One objective test of a First Assessment, in the dashboard's shape. A measurement stays text in
+ * value / left / right. A Positive or Negative result goes in the dashboard's result fields
+ * (positiveNegative / leftPositiveNegative / rightPositiveNegative), the same fields a follow-up uses and
+ * the ones the dashboard form marks its buttons from. The word is not also kept as text: the dashboard
+ * reads those boxes as numbers.
+ */
+function firstAssessmentTest(row: any) {
+  const test: Record<string, any> = {
+    testName: text(row?.testName),
+    unitName: text(row?.unitName),
+    value: text(row?.value),
+    left: text(row?.left),
+    right: text(row?.right),
+    dataType: text(row?.dataType),
+    comments: text(row?.comments),
+    // The dashboard shows its test dropdown only when the row carries the catalogue _id.
+    ...(text(row?.objectId) ? { objectId: text(row?.objectId) } : {}),
+  };
+  // One result for the whole test ("Positive/Negative"), or one per side ("B/L : Positive/ Negative").
+  const single = /^positive\s*\/\s*negative$/i.test(test.dataType.trim());
+  const resultFields: Record<string, string> = {
+    value: 'positiveNegative', left: 'leftPositiveNegative', right: 'rightPositiveNegative',
+  };
+  if (single) {
+    const result = resultOf(row?.value) ?? resultOf(row?.left) ?? resultOf(row?.right);
+    if (result) test.positiveNegative = result;
+  }
+  for (const side of ['value', 'left', 'right']) {
+    const result = resultOf(row?.[side]);
+    if (!result) continue;
+    if (!single) test[resultFields[side]] = result;
+    test[side] = '';
+  }
+  // A box with nothing in it is left out, not sent as "": the dashboard reads a "" in a number box as NaN.
+  for (const side of ['value', 'left', 'right']) if (test[side] === '') delete test[side];
+  return test;
+}
 
 /**
  * First assessment payload: the dashboard field set (see schemas/form-schemas.ts).
@@ -52,19 +99,7 @@ function firstAssessmentPayload(data: any) {
   }
   if (has(data, 'objectiveAssessment')) {
     const rows = Array.isArray(data.objectiveAssessment?.tests) ? data.objectiveAssessment.tests : [];
-    result.objectiveAssessment = {
-      tests: rows.map((row: any) => ({
-        testName: text(row?.testName),
-        unitName: text(row?.unitName),
-        value: text(row?.value),
-        left: text(row?.left),
-        right: text(row?.right),
-        dataType: text(row?.dataType),
-        comments: text(row?.comments),
-        // The dashboard shows its test dropdown only when the row carries the catalogue _id.
-        ...(text(row?.objectId) ? { objectId: text(row?.objectId) } : {}),
-      })),
-    };
+    result.objectiveAssessment = { tests: rows.map(firstAssessmentTest) };
   }
   if (has(data, 'patientGoals')) {
     result.patientGoals = {
@@ -77,8 +112,8 @@ function firstAssessmentPayload(data: any) {
   }
   if (has(data, 'recommendations')) {
     result.recommendations = (Array.isArray(data.recommendations) ? data.recommendations : []).map((row: any) => ({
-      sessionType: text(row?.sessionType),
-      frequency: numberOrNull(row?.frequency),
+      sessionType: toSessionType(row?.sessionType),
+      frequency: toFrequency(row?.frequency),
       // The API stores the session count as a whole number.
       sessionCount: (() => {
         const count = numberOrNull(row?.sessionCount);

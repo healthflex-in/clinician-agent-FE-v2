@@ -218,7 +218,12 @@ const FormPage = () => {
               <div className="mx-auto max-w-3xl space-y-6 px-4 pb-6 pt-3 sm:px-5">
                 {/* Version B: the note is what the clinician sees. The form stays mounted but hidden, so it
                     still receives the dictation and Save reads the same state as before. */}
-                <NoteView key={`${appointmentId}:${formKey}:${resetVersion}`} formKey={formKey} formData={formData} />
+                <NoteView
+                  key={`${appointmentId}:${formKey}:${resetVersion}`}
+                  formKey={formKey}
+                  formData={formData}
+                  onEdit={(path, value) => formRendererRef.current?.updateField(path, value)}
+                />
                 <div className="hidden" aria-hidden="true">
                 <FormSection
                   key={`${appointmentId}:${formKey}:${resetVersion}`}

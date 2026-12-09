@@ -48,7 +48,8 @@ export type ProvisionalDiagnosis = {
 
 export type Recommendation = {
   sessionType: string;
-  frequency: number | null;
+  /** DAILY, WEEKLY, MONTHLY or ONE_TIME, as the dashboard stores it. */
+  frequency: string | null;
   sessionCount: number | null;
 };
 

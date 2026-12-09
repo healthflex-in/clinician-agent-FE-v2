@@ -1,8 +1,10 @@
+import { toFrequency, toSessionType } from './recommendation-options';
+
 /** Fields verified against the configured report API. */
 export const FIRST_ASSESSMENT_FIELDS = `
   clinicalDetails { chiefComplaints clientHistory nprs }
   subjectiveAssessment { assessment }
-  objectiveAssessment { tests { testName unitName value left right dataType comments } }
+  objectiveAssessment { tests { objectId testName unitName value left right positiveNegative leftPositiveNegative rightPositiveNegative dataType comments } }
   patientGoals { shortTermGoals { goal targetDate } longTermGoals { goal targetDate } }
   provisionalDiagnosis { diagnosis }
   recommendations { sessionType frequency sessionCount }
@@ -24,6 +26,21 @@ const numberOrNull = (value: any): number | null => {
  *
  * Display-only for now: the save payload is not changed by this function.
  */
+/**
+ * A saved First Assessment test as the clinician's row. The dashboard keeps a Positive/Negative result in
+ * its result fields, so it becomes the word the clinician sees and says ("Negative") in value / left / right.
+ * Nothing else is changed. The save leaves out a box with nothing in it, so a missing one is shown empty.
+ */
+function firstAssessmentTestToForm(test: any) {
+  const { positiveNegative, leftPositiveNegative, rightPositiveNegative, ...rest } = test ?? {};
+  return {
+    ...rest,
+    value: resultText(positiveNegative) || (rest.value ?? ''),
+    left: resultText(leftPositiveNegative) || (rest.left ?? ''),
+    right: resultText(rightPositiveNegative) || (rest.right ?? ''),
+  };
+}
+
 export function toDashboardFirstAssessment(input: any) {
   const src = input ?? {};
   const cd = src.clinicalDetails ?? {};
@@ -48,7 +65,8 @@ export function toDashboardFirstAssessment(input: any) {
             .join('\n'),
     },
     objectiveAssessment: {
-      tests: Array.isArray(objective.tests) ? objective.tests : [],
+      // Results come back as words ("Negative"); everything else, the catalogue id included, is kept as saved.
+      tests: Array.isArray(objective.tests) ? objective.tests.map(firstAssessmentTestToForm) : [],
     },
     patientGoals: {
       shortTermGoals: src.patientGoals?.shortTermGoals
@@ -61,15 +79,16 @@ export function toDashboardFirstAssessment(input: any) {
           : []),
     },
     provisionalDiagnosis: { diagnosis: str(src.provisionalDiagnosis?.diagnosis) },
-    recommendations: Array.isArray(src.recommendations)
+    recommendations: (Array.isArray(src.recommendations)
       ? src.recommendations
       : Array.isArray(src.recommendation)
-        ? src.recommendation.map((r: any) => ({
-            sessionType: str(r?.sessionType),
-            frequency: numberOrNull(r?.frequency ?? r?.sessionFrequency),
-            sessionCount: numberOrNull(r?.sessionCount),
-          }))
-        : [],
+        ? src.recommendation
+        : []
+    ).map((r: any) => ({
+      sessionType: toSessionType(r?.sessionType),
+      frequency: toFrequency(r?.frequency ?? r?.sessionFrequency),
+      sessionCount: numberOrNull(r?.sessionCount),
+    })),
     advice: { advice: str(src.advice?.advice ?? src.patientAdvice?.adviceDetails) },
     doctorsNote: str(src.doctorsNote),
   };

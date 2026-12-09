@@ -165,32 +165,40 @@ export function useWebSocket(options: WebSocketOptions) {
 
   React.useEffect(() => () => disconnect(), [disconnect, options.url]);
 
-  const sendMessage = React.useCallback((message: WebSocketMessage) => {
-    const socket = wsRef.current;
-    if (socket?.readyState !== WebSocket.OPEN || pending.current) return false;
+  // One request in flight at a time: sets the busy flag (the recorder and send button disable on it),
+  // the id replies are matched on, and the timeout. Every way of sending a request goes through here.
+  const beginRequest = React.useCallback((socket: WebSocket, expectsForm: boolean) => {
+    if (requestTimer.current !== null) clearTimeout(requestTimer.current);
     const id = `${Date.now()}-${++sequence.current}`;
-    const expectsForm = !!(message.formData || message.form_data) &&
-      (!!message.text || message.mode !== 'transcribe_only');
     pending.current = { id, expectsForm };
     lastRequestId.current = id;
     setIsProcessing(true);
     setSuggestions(null);
     setRecommendations(null);
+    requestTimer.current = setTimeout(() => {
+      finishRequest();
+      lastRequestId.current = null;
+      toast({ title: 'Processing timed out', description: 'Please reconnect and try again.', variant: 'destructive' });
+      socket.close();
+    }, 180000);
+    return id;
+  }, [finishRequest, toast]);
+
+  const sendMessage = React.useCallback((message: WebSocketMessage) => {
+    const socket = wsRef.current;
+    if (socket?.readyState !== WebSocket.OPEN || pending.current) return false;
+    const expectsForm = !!(message.formData || message.form_data) &&
+      (!!message.text || message.mode !== 'transcribe_only');
+    const id = beginRequest(socket, expectsForm);
     try {
       socket.send(JSON.stringify({ ...message, requestId: id, apiKey: WS_API_KEY }));
-      requestTimer.current = setTimeout(() => {
-        finishRequest();
-        lastRequestId.current = null;
-        toast({ title: 'Processing timed out', description: 'Please reconnect and try again.', variant: 'destructive' });
-        socket.close();
-      }, 180000);
       return true;
     } catch {
       finishRequest();
       socket.close();
       return false;
     }
-  }, [finishRequest, toast]);
+  }, [beginRequest, finishRequest]);
 
   const identity = () => ({
     userId: localStorage.getItem('userId') || '',
@@ -229,8 +237,13 @@ export function useWebSocket(options: WebSocketOptions) {
     const form = currentFormData
       ? transformFormDataForAPI(currentFormData.formData || currentFormData, context.formKey)
       : undefined;
-    return sendStreamMessage({ action: 'end', streamId, formData: form });
-  }, [sendStreamMessage]);
+    const sent = sendStreamMessage({ action: 'end', streamId, formData: form });
+    // The stop of a live recording is a request like any other. Without marking it, the send button and
+    // the recorder stayed enabled while it was processed, and a second request ran the AI mapping again.
+    const socket = wsRef.current;
+    if (sent && socket) beginRequest(socket, !!form);
+    return sent;
+  }, [sendStreamMessage, beginRequest]);
 
   const processTranscription = React.useCallback((text: string, currentFormData?: any) => {
     if (!text.trim() || !currentFormData) return false;

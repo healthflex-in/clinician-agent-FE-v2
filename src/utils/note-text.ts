@@ -2,6 +2,8 @@
  * Version B: the filled form read as a plain-text note, one heading per section.
  * Nothing here changes the form; it only describes what the form holds.
  */
+import { frequencyLabel, sessionTypeLabel } from './recommendation-options';
+
 export type ExerciseNote = {
   name: string;
   detail: string; // duration and technique comments
@@ -80,8 +82,8 @@ const goalLines = (label: string, goals: unknown): string[] =>
 
 const recommendationLine = (row: any): string => {
   if (typeof row === 'string') return row.trim();
-  const type = text(row?.sessionType);
-  const frequency = num(row?.frequency) ? `${num(row.frequency)} per week` : '';
+  const type = sessionTypeLabel(row?.sessionType) || text(row?.sessionType);
+  const frequency = frequencyLabel(row?.frequency);
   const count = num(row?.sessionCount) ? `${num(row.sessionCount)} sessions` : '';
   const detail = [frequency, count].filter(Boolean).join(', ');
   return type ? (detail ? `${type}: ${detail}` : type) : detail;
@@ -97,7 +99,7 @@ function followUp(data: any): NoteSection[] {
     }),
     section('objectiveAssessment', 'Objective assessment', [], [], { table: objectiveTable(rows(data?.objectiveAssessment?.tests)) }),
     section('subjectiveAssessment', 'Subjective assessment', [text(data?.subjectiveAssessment?.assessment)]),
-    section('rpe', 'RPE', rpe ? [`RPE ${rpe} out of 10`] : []),
+    section('rpe', 'RPE', rpe ? [String(rpe)] : []),
   ];
 }
 

@@ -14,7 +14,6 @@ import {
 import { mapRecordsToForm } from '@/utils/records-to-form';
 import { normalizeObjectiveAssessment } from '@/utils/form-renderer.utils';
 import { AUTO_SUBMIT_ENABLED } from '@/constants';
-import { videoStub } from '@/demo/video-stub';
 import { clearFormDraft, loadFormDraft, saveFormDraft } from '@/utils/form-draft';
 
 type UseFormManagementProps = {
@@ -320,10 +319,7 @@ export const useFormManagement = ({
           // A draft is the latest browser state when refresh interrupted the
           // debounce. Restore it after server prefill so stale server data
           // cannot overwrite the unsaved edit.
-          const stub = videoStub(appointmentId, formKey);
-          if (stub) {
-            setFormData(stub);
-          } else if (pendingDraft) {
+          if (pendingDraft) {
             // Drafts saved before the dashboard-shape change are converted on restore.
             setFormData(formKey === 'firstAssessment' ? toDashboardFirstAssessment(pendingDraft) : pendingDraft);
             setRestoredDraftToSave(pendingDraft);

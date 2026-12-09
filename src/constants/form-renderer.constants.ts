@@ -89,4 +89,4 @@ export const ARRAY_ITEM_LAYOUTS: Record<string, { container: string; wideKeys?: 
 };
 
 // Fields that take numbers and render as number inputs, even when blank (null).
-export const NUMBER_FIELDS = ['frequency', 'sessionCount'];
+export const NUMBER_FIELDS = ['sessionCount'];

@@ -199,61 +199,59 @@ const Index = () => {
 
   return (
     <div
-      className="h-[100dvh] bg-stance-steel flex flex-col overflow-hidden"
-      style={{ paddingTop: 'env(safe-area-inset-top)' }}
+      className="flex min-h-[100dvh] flex-col bg-stance-steel"
+      style={{ paddingTop: 'env(safe-area-inset-top)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
     >
-      {/* Subtle background glow accents */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-32 left-1/3 w-[500px] h-[500px] bg-stance-neon/6 rounded-full blur-[140px]" />
-        <div className="absolute bottom-0 right-1/4 w-80 h-80 bg-stance-stone/8 rounded-full blur-[100px]" />
-      </div>
 
-      {/* Top nav — brand only, no progress */}
-      <header className="relative shrink-0 px-6 pt-4 pb-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <img src="/logo-white.png" alt="Stance Health" className="h-8 w-auto" />
-          <div className="w-px h-5 bg-white/15" />
-          <span className="font-display text-sm font-bold text-white/70">Clinician Agent</span>
+      {/* The navy bar, the same as on the session screen */}
+      <header className="relative z-0 shrink-0 bg-stance-steel pb-3">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 pt-3 sm:px-5">
+          <img src="/logo-white.png" alt="Stance Health" className="h-6 w-auto sm:h-7" />
+          <div className="h-5 w-px bg-white/15" aria-hidden="true" />
+          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/60">Clinician Agent</span>
+          <div className="ml-auto flex min-w-0 items-center gap-2.5 sm:gap-3">
+            {session && <span className="hidden min-w-0 truncate text-xs text-white/50 sm:inline sm:max-w-[16rem]">{session.user.email}</span>}
+            <button
+              type="button"
+              onClick={signOut}
+              className="h-9 shrink-0 rounded-lg border border-white/15 px-3 text-xs font-medium text-white/70 transition-colors hover:bg-white/10 active:bg-white/15"
+            >
+              Sign out
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-3">
-          {session && <span className="hidden text-xs text-white/50 sm:inline">{session.user.email}</span>}
-          <button
-            type="button"
-            onClick={signOut}
-            className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-medium text-white/70 transition-colors hover:bg-white/10"
-          >
-            Sign out
-          </button>
-        </div>
+
+        {/* Where you are: Center, Patient, Appointment, Form */}
+        <ol className="mx-auto mt-3 flex max-w-5xl gap-1 px-4 sm:px-5" aria-label="Progress">
+          {steps.map((step, i) => {
+            const stepNum = i + 1;
+            const isActive = stepNum === getProgressStep();
+            const isDone = stepNum < getProgressStep();
+            return (
+              <li key={step} className="flex min-w-0 flex-1 flex-col items-start gap-1" aria-current={isActive ? 'step' : undefined}>
+                <div className={`h-[3px] w-full rounded-full transition-all duration-500 ${isDone ? 'bg-stance-neon' : isActive ? 'bg-stance-neon/60' : 'bg-white/10'}`} />
+                <span className={`max-w-full truncate text-[8px] font-bold min-[360px]:text-[9px] uppercase tracking-normal transition-colors min-[360px]:tracking-wide sm:text-[10px] sm:tracking-widest ${isDone || isActive ? 'text-stance-neon/70' : 'text-white/30'}`}>
+                  {step}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       </header>
 
-      {/* Step progress bar — thin strip just below nav */}
-      <div className="relative flex gap-1 px-6 pb-4">
-        {steps.map((step, i) => {
-          const stepNum = i + 1;
-          const isActive = stepNum === getProgressStep();
-          const isDone = stepNum < getProgressStep();
-          return (
-            <div key={step} className="flex flex-col items-start gap-1 flex-1">
-              <div className={`h-[3px] w-full rounded-full transition-all duration-500 ${isDone ? 'bg-stance-neon' : isActive ? 'bg-stance-neon/60' : 'bg-white/10'}`} />
-              <span className={`text-[8px] font-bold uppercase tracking-widest transition-colors ${isDone || isActive ? 'text-stance-neon/60' : 'text-white/18'}`}>
-                {step}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Full-width light card — rounded top corners only */}
-      <div className="relative flex-1 min-h-0 bg-[#F0F3F8] rounded-t-[32px] md:rounded-t-[48px] shadow-[0_-8px_40px_rgba(0,0,0,0.25)] overflow-y-auto">
-        <div className="max-w-md mx-auto px-6 py-8 flex flex-col gap-6">
+      {/* The session screen's panel: a straight edge under the bar and the soft pastel waves behind the form */}
+      <main className="stance-panel flex min-h-0 flex-1 flex-col">
+        <div
+          className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 pt-6 sm:px-6 sm:pt-10 md:max-w-lg"
+          style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
+        >
 
           {/* Page heading */}
           <div className="flex flex-col gap-1">
-            <h1 className="font-display text-2xl font-semibold text-stance-steel tracking-tight">
+            <h1 className="font-display text-xl font-semibold tracking-tight text-stance-steel sm:text-2xl">
               Start a Session
             </h1>
-            <p className="text-[14px] text-stance-steel/45 leading-relaxed">
+            <p className="text-sm leading-relaxed text-stance-steel/55 sm:text-[14px]">
               Select center, patient and appointment to begin
             </p>
           </div>
@@ -266,7 +264,7 @@ const Index = () => {
                 <Building className="h-3 w-3" /> Center
               </label>
               <Select value={centerId} onValueChange={handleCenterChange}>
-                <SelectTrigger className="h-12 bg-white border border-stance-steel/10 rounded-2xl text-stance-steel/80 text-sm shadow-sm focus:ring-1 focus:ring-stance-steel/20">
+                <SelectTrigger className="h-12 bg-white border border-stance-steel/10 rounded-2xl text-stance-steel/80 text-base sm:text-sm shadow-sm focus:ring-1 focus:ring-stance-steel/20">
                   <SelectValue placeholder="Select a center" />
                 </SelectTrigger>
                 <SelectContent>
@@ -277,7 +275,7 @@ const Index = () => {
                     </div>
                   ) : (
                     centers.map((center) => (
-                      <SelectItem key={center._id} value={center._id} className="text-sm">{center.name}</SelectItem>
+                      <SelectItem key={center._id} value={center._id} className="text-base sm:text-sm">{center.name}</SelectItem>
                     ))
                   )}
                 </SelectContent>
@@ -295,7 +293,7 @@ const Index = () => {
                   onChange={(e) => setPatientSearch(e.target.value)}
                   placeholder="Search by name..."
                   disabled={!centerId}
-                  className="h-12 bg-white border border-stance-steel/10 rounded-2xl text-stance-steel/80 text-sm placeholder:text-stance-steel/25 shadow-sm focus-visible:ring-1 focus-visible:ring-stance-steel/20 disabled:opacity-40"
+                  className="h-12 bg-white border border-stance-steel/10 rounded-2xl text-stance-steel/80 text-base sm:text-sm placeholder:text-stance-steel/30 shadow-sm focus-visible:ring-1 focus-visible:ring-stance-steel/20 disabled:opacity-40"
                 />
                 {loadingPatients && <Loader2 className="absolute right-4 top-3.5 h-4 w-4 animate-spin text-stance-steel/30" />}
               </div>
@@ -305,7 +303,7 @@ const Index = () => {
                     <div
                       key={patient._id}
                       onClick={() => selectPatient(patient)}
-                      className="px-4 py-3 flex items-center gap-3 hover:bg-stance-steel/5 cursor-pointer text-sm border-b border-stance-steel/5 last:border-0 transition-colors"
+                      className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-stance-steel/5 px-4 py-3 text-base transition-colors last:border-0 hover:bg-stance-steel/5 active:bg-stance-steel/10 sm:text-sm"
                     >
                       <div className="h-7 w-7 rounded-full bg-stance-neon/15 border border-stance-neon/20 flex items-center justify-center flex-shrink-0">
                         <User className="h-3.5 w-3.5 text-stance-steel/60" />
@@ -341,7 +339,7 @@ const Index = () => {
                 {loadingEvents && <Loader2 className="h-3 w-3 animate-spin text-stance-steel/30" />}
               </label>
               <Select value={appointmentId} onValueChange={handleAppointmentChange} disabled={!patientId || loadingEvents}>
-                <SelectTrigger className="h-12 bg-white border border-stance-steel/10 rounded-2xl text-stance-steel/80 text-sm shadow-sm focus:ring-1 focus:ring-stance-steel/20 disabled:opacity-40">
+                <SelectTrigger className="h-12 bg-white border border-stance-steel/10 rounded-2xl text-stance-steel/80 text-base sm:text-sm shadow-sm focus:ring-1 focus:ring-stance-steel/20 disabled:opacity-40">
                   <SelectValue placeholder={loadingEvents ? 'Loading...' : 'Select an appointment'} />
                 </SelectTrigger>
                 <SelectContent>
@@ -374,15 +372,15 @@ const Index = () => {
                 <ClipboardList className="h-3 w-3" /> Form Type
               </label>
               {formTypeLocked ? (
-                <div className="h-12 bg-white border border-stance-steel/10 rounded-2xl px-4 flex items-center justify-between shadow-sm">
-                  <span className="text-sm font-semibold text-stance-steel/80">
+                <div className="flex h-12 items-center justify-between rounded-2xl border border-stance-steel/10 bg-white px-4 shadow-sm">
+                  <span className="text-base font-semibold text-stance-steel/80 sm:text-sm">
                     {formKey === 'firstAssessment' ? 'First Assessment' : formKey === 'assessment' ? 'Follow-up Assessment' : formKey.charAt(0).toUpperCase() + formKey.slice(1)}
                   </span>
                   <span className="text-[10px] font-semibold text-stance-steel/35 uppercase tracking-wide">Auto-detected</span>
                 </div>
               ) : (
-                <Select value={formKey} onValueChange={setFormKey} disabled={!appointmentId}>
-                  <SelectTrigger className="h-12 bg-white border border-stance-steel/10 rounded-2xl text-stance-steel/80 text-sm shadow-sm focus:ring-1 focus:ring-stance-steel/20 disabled:opacity-40">
+                <Select value={Object.prototype.hasOwnProperty.call(formSchemas, formKey) ? formKey : ''} onValueChange={setFormKey} disabled={!appointmentId}>
+                  <SelectTrigger className="h-12 bg-white border border-stance-steel/10 rounded-2xl text-stance-steel/80 text-base sm:text-sm shadow-sm focus:ring-1 focus:ring-stance-steel/20 disabled:opacity-40">
                     <SelectValue placeholder="Select a form type" />
                   </SelectTrigger>
                   <SelectContent>
@@ -399,7 +397,7 @@ const Index = () => {
             {/* CTA — neon background, steel text, matching customer-agent-fe */}
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 bg-stance-neon text-stance-steel font-semibold text-[14px] rounded-2xl py-4 px-6 hover:bg-stance-neon/90 active:scale-[0.98] transition-all duration-150 shadow-[0_4px_24px_rgba(221,254,113,0.25)] mt-2"
+              className="w-full flex items-center justify-center gap-2 bg-stance-neon text-stance-steel font-semibold text-[14px] rounded-2xl px-6 py-3.5 hover:bg-stance-neon/90 sm:py-4 active:scale-[0.98] transition-all duration-150 shadow-[0_4px_24px_rgba(221,254,113,0.25)] mt-2"
             >
               Start Session
               <ArrowRight className="h-4 w-4" strokeWidth={2.5} />
@@ -407,12 +405,12 @@ const Index = () => {
 
           </form>
 
-          <p className="text-center text-[11px] text-stance-steel/25 pb-4">
+          <p className="pb-2 text-center text-[11px] text-stance-steel/40">
             Stance Health · Clinician Portal
           </p>
 
         </div>
-      </div>
+      </main>
     </div>
   );
 };

@@ -2,10 +2,15 @@ import React from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { WebSocketMessage } from '@/types/form';
 
-const WS_API_KEY = import.meta.env.VITE_WS_API_KEY || '';
+// Close codes the agent backend uses when it refuses a connection. Reconnecting cannot help after these.
+const REFUSED_CODES = [4401, 4403];
 
 interface WebSocketOptions {
   url: string;
+  /** The token that proves who is asking (a dashboard handoff or the clinician's login), or null if there is none. */
+  getAuthToken?: () => Promise<string | null>;
+  /** The server refused or ended this connection's access. */
+  onAuthFailed?: () => void;
   onOpen?: () => void;
   onClose?: () => void;
   onError?: (error: Event) => void;
@@ -22,6 +27,7 @@ export function useWebSocket(options: WebSocketOptions) {
   const [isConnected, setIsConnected] = React.useState(false);
   const [isConnecting, setIsConnecting] = React.useState(false);
   const [isProcessing, setIsProcessing] = React.useState(false);
+  const [authFailed, setAuthFailed] = React.useState(false);
   const [error, setError] = React.useState<Event | null>(null);
   const [transcription, setTranscription] = React.useState('');
   const [suggestions, setSuggestions] = React.useState<any>(null);
@@ -34,6 +40,11 @@ export function useWebSocket(options: WebSocketOptions) {
     setRecommendations(null);
   }, []);
   const intentionalClose = React.useRef(false);
+  const authRefused = React.useRef(false);
+  const authenticated = React.useRef(false);
+  // Looking up the token is asynchronous: only the newest connect() may go on to open a socket.
+  const connectGeneration = React.useRef(0);
+  const connecting = React.useRef(false);
   const reconnectAttempts = React.useRef(0);
   const reconnectTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const heartbeatTimer = React.useRef<ReturnType<typeof setInterval> | null>(null);
@@ -60,6 +71,8 @@ export function useWebSocket(options: WebSocketOptions) {
 
   const disconnect = React.useCallback(() => {
     intentionalClose.current = true;
+    connectGeneration.current += 1;
+    connecting.current = false;
     clearConnectionTimers();
     finishRequest();
     lastRequestId.current = null;
@@ -76,26 +89,43 @@ export function useWebSocket(options: WebSocketOptions) {
 
   const connect = React.useCallback(() => {
     if (wsRef.current && wsRef.current.readyState !== WebSocket.CLOSED) return;
+    if (connecting.current) return;
     intentionalClose.current = false;
     clearConnectionTimers();
     setIsConnecting(true);
+    connecting.current = true;
+    const generation = ++connectGeneration.current;
+    void (async () => {
+    let token: string | null = null;
+    try {
+      token = (await callbacks.current.getAuthToken?.()) ?? null;
+    } catch {
+      token = null;
+    }
+    if (generation !== connectGeneration.current) return; // disconnected, or connected again, meanwhile
+    connecting.current = false;
+    // With nothing to prove who is asking, the server would only refuse: do not even try.
+    if (!token) {
+      authRefused.current = true;
+      setAuthFailed(true);
+      setIsConnecting(false);
+      callbacks.current.onAuthFailed?.();
+      return;
+    }
     try {
       const socket = new WebSocket(options.url);
       wsRef.current = socket;
+      authenticated.current = false;
       socket.onopen = () => {
         if (wsRef.current !== socket || intentionalClose.current) return;
-        setIsConnected(true);
-        setIsConnecting(false);
-        setError(null);
-        reconnectAttempts.current = 0;
         lastActivity.current = Date.now();
-        socket.send(JSON.stringify({ payloadType: 'authentication', apiKey: WS_API_KEY }));
+        // The first message proves who is asking; the server reads nothing else before it.
+        socket.send(JSON.stringify({ payloadType: 'authentication', token }));
         heartbeatTimer.current = setInterval(() => {
           if (Date.now() - lastActivity.current > 90000) socket.close();
         }, 15000);
-        callbacks.current.onOpen?.();
       };
-      socket.onclose = () => {
+      socket.onclose = (closeEvent) => {
         if (wsRef.current !== socket) return;
         wsRef.current = null;
         clearConnectionTimers();
@@ -103,7 +133,13 @@ export function useWebSocket(options: WebSocketOptions) {
         lastRequestId.current = null;
         setIsConnected(false);
         setIsConnecting(false);
-        if (!intentionalClose.current && reconnectAttempts.current < 20) {
+        if (REFUSED_CODES.includes(closeEvent?.code)) {
+          authRefused.current = true;
+          setAuthFailed(true);
+          callbacks.current.onAuthFailed?.();
+          return;
+        }
+        if (!intentionalClose.current && !authRefused.current && reconnectAttempts.current < 20) {
           const delay = Math.min(1000 * Math.pow(1.5, ++reconnectAttempts.current), 10000);
           reconnectTimer.current = setTimeout(() => connectRef.current(), delay);
         } else callbacks.current.onClose?.();
@@ -124,7 +160,27 @@ export function useWebSocket(options: WebSocketOptions) {
             socket.send(JSON.stringify({ type: 'server_pong', ping_number: data.ping_number }));
             return;
           }
-          if (data.type === 'pong' || data.type === 'authenticated') return;
+          if (data.type === 'pong') return;
+          if (data.type === 'authenticated') {
+            // Only now is the connection usable: the server has accepted who is asking.
+            const wasConnected = authenticated.current;
+            authenticated.current = true;
+            authRefused.current = false;
+            setAuthFailed(false);
+            setIsConnected(true);
+            setIsConnecting(false);
+            setError(null);
+            reconnectAttempts.current = 0;
+            if (!wasConnected) callbacks.current.onOpen?.();
+            return;
+          }
+          if (data.type === 'auth_failed') {
+            authRefused.current = true;
+            setAuthFailed(true);
+            finishRequest();
+            callbacks.current.onAuthFailed?.();
+            return;
+          }
           // New servers echo IDs. Untagged responses remain supported during rollout.
           if (data.requestId && data.requestId !== lastRequestId.current) return;
           if (data.error) {
@@ -162,6 +218,7 @@ export function useWebSocket(options: WebSocketOptions) {
       setIsConnecting(false);
       toast({ title: 'Connection Error', description: 'Failed to connect to transcription service', variant: 'destructive' });
     }
+    })();
   }, [options.url, clearConnectionTimers, finishRequest, toast]);
   connectRef.current = connect;
 
@@ -193,7 +250,7 @@ export function useWebSocket(options: WebSocketOptions) {
       (!!message.text || message.mode !== 'transcribe_only');
     const id = beginRequest(socket, expectsForm);
     try {
-      socket.send(JSON.stringify({ ...message, requestId: id, apiKey: WS_API_KEY }));
+      socket.send(JSON.stringify({ ...message, requestId: id }));
       return true;
     } catch {
       finishRequest();
@@ -260,7 +317,7 @@ export function useWebSocket(options: WebSocketOptions) {
   }, [sendMessage]);
 
   return {
-    isConnected, isConnecting, isProcessing, error, connect, disconnect,
+    isConnected, isConnecting, isProcessing, authFailed, error, connect, disconnect,
     sendMessage, sendAudio, processTranscription, startAudioStream, sendAudioChunk, endAudioStream,
     transcription, formData,
     suggestions, recommendations, setTranscription, setSuggestions, setRecommendations, resetProcessingSession,

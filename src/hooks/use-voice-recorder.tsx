@@ -1,6 +1,7 @@
 import React from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { useWebSocket } from '@/hooks/use-web-socket';
+import { accessTokenFor } from '@/auth/proof';
 import { isPlanPath, isTestPath } from '@/utils/form-renderer.utils';
 
 export type RecordingMode = 'idle' | 'global' | 'section';
@@ -10,6 +11,9 @@ interface UseVoiceRecorderProps {
   formKey: string;
   formRendererRef: React.RefObject<any>;
   microphonePermission: 'checking' | 'granted' | 'denied' | 'prompt';
+  /** The visit this form is for. The proof of access shown to the server is the one for exactly this visit. */
+  patientId?: string;
+  appointmentId?: string;
 }
 
 // Same content, whatever order the keys came back in.
@@ -26,6 +30,8 @@ export const useVoiceRecorder = ({
   formData,
   formRendererRef,
   microphonePermission,
+  patientId,
+  appointmentId,
 }: UseVoiceRecorderProps) => {
   const { toast } = useToast();
   const audioUploadEnabled = import.meta.env.VITE_ENABLE_AUDIO_UPLOAD === 'true';
@@ -135,6 +141,7 @@ export const useVoiceRecorder = ({
     isConnected,
     isConnecting,
     isProcessing,
+    authFailed,
     transcription,
     sendAudio,
     setSuggestions,
@@ -148,6 +155,7 @@ export const useVoiceRecorder = ({
       import.meta.env.VITE_WS_URL ||
       import.meta.env.VITE_AGENT_WS_URL ||
       'wss://agent.stance.health/ws',
+    getAuthToken: () => accessTokenFor(patientId, appointmentId),
     onFormData: handleIncomingFormData,
     onPartial: (text: string) => setTranscriptText(text),
     onOpen: () =>
@@ -611,6 +619,7 @@ export const useVoiceRecorder = ({
     isConnected,
     isConnecting,
     isProcessing,
+    authFailed,
     recordingMode,
     transcription,
     transcriptText,

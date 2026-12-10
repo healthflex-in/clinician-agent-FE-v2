@@ -24,9 +24,20 @@ import {
   SelectTrigger,
 } from '@/components/ui/select';
 
+import { logoutRequest } from '@/auth/auth-api';
+import { clearSession } from '@/auth/session';
+import { useSession } from '@/auth/use-session';
+
 const Index = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
+  const session = useSession();
+  const signOut = () => {
+    if (session) void logoutRequest(session.token);
+    // The next person at this browser starts from a clean home page.
+    ['userId', 'appointmentId', 'formKey', 'centerId', 'selectedPatient'].forEach((key) => localStorage.removeItem(key));
+    clearSession();
+  };
 
   const [centerId, setCenterId] = React.useState<string>('');
   const [formKey, setFormKey] = React.useState<string>('snc');
@@ -203,6 +214,16 @@ const Index = () => {
           <img src="/logo-white.png" alt="Stance Health" className="h-8 w-auto" />
           <div className="w-px h-5 bg-white/15" />
           <span className="font-display text-sm font-bold text-white/70">Clinician Agent</span>
+        </div>
+        <div className="flex items-center gap-3">
+          {session && <span className="hidden text-xs text-white/50 sm:inline">{session.user.email}</span>}
+          <button
+            type="button"
+            onClick={signOut}
+            className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-medium text-white/70 transition-colors hover:bg-white/10"
+          >
+            Sign out
+          </button>
         </div>
       </header>
 

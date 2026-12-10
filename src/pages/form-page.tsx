@@ -25,6 +25,7 @@ import { NoteView } from '@/components/forms/note-view';
 import { FormTitle, PageHeader } from '@/components/layout/page-header';
 import { AUTO_SUBMIT_ENABLED, usesCardLayout } from '@/constants';
 import { sectionProgress } from '@/utils/section-progress';
+import { AccessEnded } from '@/auth/access-ended';
 import { saveButtonState } from '@/utils/save-button';
 
 // Import global styles
@@ -114,11 +115,14 @@ const FormPage = () => {
     resetSession,
     setSuggestions,
     setTranscription,
+    authFailed,
   } = useVoiceRecorder({
     microphonePermission,
     formKey,
     formData,
     formRendererRef, // FIXED: Pass the ref
+    patientId,
+    appointmentId,
   });
 
   const saveState = saveButtonState({ isSubmitting, isProcessing });
@@ -158,6 +162,9 @@ const FormPage = () => {
       console.error(`Invalid form key: ${formKey}`);
     }
   }, [formKey, toast]);
+
+  // The server refused, or ended, this visit's access: say so, and keep what was typed.
+  if (authFailed) return <AccessEnded />;
 
   // Show loading state while checking permissions
   if (microphonePermission === 'checking') {

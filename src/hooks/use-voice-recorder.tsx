@@ -1,6 +1,7 @@
 import React from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { useWebSocket } from '@/hooks/use-web-socket';
+import { accessTokenFor } from '@/auth/proof';
 import { isPlanPath, isTestPath } from '@/utils/form-renderer.utils';
 
 export type RecordingMode = 'idle' | 'global' | 'section';
@@ -10,13 +11,27 @@ interface UseVoiceRecorderProps {
   formKey: string;
   formRendererRef: React.RefObject<any>;
   microphonePermission: 'checking' | 'granted' | 'denied' | 'prompt';
+  /** The visit this form is for. The proof of access shown to the server is the one for exactly this visit. */
+  patientId?: string;
+  appointmentId?: string;
 }
+
+// Same content, whatever order the keys came back in.
+const stable = (value: any): any =>
+  Array.isArray(value)
+    ? value.map(stable)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])]))
+      : value;
+const sameForm = (a: unknown, b: unknown): boolean => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
 
 export const useVoiceRecorder = ({
   formKey,
   formData,
   formRendererRef,
   microphonePermission,
+  patientId,
+  appointmentId,
 }: UseVoiceRecorderProps) => {
   const { toast } = useToast();
   const audioUploadEnabled = import.meta.env.VITE_ENABLE_AUDIO_UPLOAD === 'true';
@@ -88,11 +103,13 @@ export const useVoiceRecorder = ({
             toast({ title: 'Form changed during processing', description: 'Your manual edits were kept. Process the instruction again to apply it to the current form.' });
             return false;
           }
-          formRendererRef.current.updateFormWithLLMData(data);
+          // Nothing the clinician said changed the form: say so instead of "updated".
+          const unchanged = sameForm(current, data.formData);
+          if (!unchanged) formRendererRef.current.updateFormWithLLMData(data);
 
           setTranscriptText('');
           setAudioRecorderKey((prev) => prev + 1);
-          return;
+          return unchanged ? 'unchanged' : undefined;
         }
 
         // For any other form data, just clear processing state
@@ -124,17 +141,23 @@ export const useVoiceRecorder = ({
     isConnected,
     isConnecting,
     isProcessing,
+    authFailed,
     transcription,
     sendAudio,
     setSuggestions,
     setTranscription,
     processTranscription,
+    startAudioStream,
+    sendAudioChunk,
+    endAudioStream,
   } = useWebSocket({
     url:
       import.meta.env.VITE_WS_URL ||
       import.meta.env.VITE_AGENT_WS_URL ||
       'wss://agent.stance.health/ws',
+    getAuthToken: () => accessTokenFor(patientId, appointmentId),
     onFormData: handleIncomingFormData,
+    onPartial: (text: string) => setTranscriptText(text),
     onOpen: () =>
       toast({ title: 'Connected', description: 'Ready to transcribe audio' }),
     onClose: () =>
@@ -153,12 +176,16 @@ export const useVoiceRecorder = ({
 
   // Upload testing does not require microphone permission, but it uses the
   // same authenticated WebSocket processing path as a live recording.
+  // Depend on the decision, not on the permission state: with upload testing on, the socket opens
+  // while the permission is still 'checking'. Re-running when it later becomes 'granted' closed
+  // that socket and opened a second one, so "Connected" showed twice on every load.
+  const shouldConnect = audioUploadEnabled || microphonePermission === 'granted';
   React.useEffect(() => {
-    if (microphonePermission !== 'granted' && !audioUploadEnabled) return;
+    if (!shouldConnect) return;
 
     connect();
     return () => disconnect();
-  }, [audioUploadEnabled, connect, disconnect, microphonePermission]);
+  }, [shouldConnect, connect, disconnect]);
 
   const resetSession = React.useCallback(() => {
     disconnect(); // Detach old socket callbacks before discarding any response.
@@ -281,6 +308,81 @@ export const useVoiceRecorder = ({
 
   const handleRecordingStop = () => {
     setGlobalRecordingState(false);
+  };
+
+  // LIVE AUDIO STREAM: chunks reach the server while the clinician speaks, so the
+  // transcript is ready soon after they stop. Falls back to the upload path if off or unsupported.
+  const liveStreamEnabled =
+    import.meta.env.VITE_LIVE_AUDIO_STREAM !== 'false' &&
+    typeof MediaRecorder !== 'undefined' &&
+    MediaRecorder.isTypeSupported('audio/webm;codecs=opus');
+  const liveStreamIdRef = React.useRef<string | null>(null);
+  const liveStreamQueueRef = React.useRef<Promise<unknown>>(Promise.resolve());
+
+  const blobToBase64 = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+
+  const handleLiveStreamStart = () => {
+    if (!liveStreamEnabled) return;
+    if (!isConnected) {
+      toast({
+        title: 'Not connected',
+        description: 'Recording will not be sent. Reconnecting, please record again.',
+        variant: 'destructive',
+      });
+      connect();
+      return;
+    }
+    const streamId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    liveStreamIdRef.current = streamId;
+    liveStreamQueueRef.current = Promise.resolve();
+    setRecordingMode('global');
+    setActiveSectionPath(null);
+    setCurrentlyProcessingPath(null);
+    setTranscriptText('');
+    setTranscription('');
+    if (!startAudioStream(streamId)) liveStreamIdRef.current = null;
+  };
+
+  const handleLiveStreamChunk = (chunk: Blob) => {
+    const streamId = liveStreamIdRef.current;
+    if (!streamId) return;
+    // Chunks are sent in recording order, one after another.
+    liveStreamQueueRef.current = liveStreamQueueRef.current
+      .then(() => blobToBase64(chunk))
+      .then((base64) => {
+        sendAudioChunk(streamId, base64);
+      });
+  };
+
+  const handleLiveStreamEnd = () => {
+    const streamId = liveStreamIdRef.current;
+    liveStreamIdRef.current = null;
+    if (!streamId) {
+      toast({
+        title: 'Recording not sent',
+        description: 'The recording started while disconnected. Please record again.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const formData = formRendererRef.current?.getFormData?.() ?? currentFormData.current ?? {};
+    requestFormSnapshot.current = JSON.stringify(formData);
+    liveStreamQueueRef.current = liveStreamQueueRef.current.then(() => {
+      if (!endAudioStream(streamId, { formData })) {
+        toast({
+          title: 'Failed to send audio',
+          description: 'Connection issues detected',
+          variant: 'destructive',
+        });
+        setRecordingMode('idle');
+      }
+    });
   };
 
   // FIELD/SECTION AUDIO RECORDING
@@ -517,6 +619,7 @@ export const useVoiceRecorder = ({
     isConnected,
     isConnecting,
     isProcessing,
+    authFailed,
     recordingMode,
     transcription,
     transcriptText,
@@ -531,6 +634,10 @@ export const useVoiceRecorder = ({
     handleAudioEncoded,
     handleRecordingStop,
     handleRecordingStart,
+    handleLiveStreamStart,
+    handleLiveStreamChunk,
+    handleLiveStreamEnd,
+    liveStreamEnabled,
     handleFieldAudioEncoded,
     handleProcessTranscription,
     handleFieldTranscriptionProcess,

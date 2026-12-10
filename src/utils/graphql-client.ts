@@ -1,5 +1,8 @@
 import { buildReportPayload, queueReportSave } from './report-payload';
 import { API_KEY, getApiUrl } from './api-config';
+import { isTokenValid } from '@/auth/jwt';
+import { readSession, writeSession, clearSession } from '@/auth/session';
+import { refreshAccessToken } from '@/auth/auth-api';
 import { onError } from '@apollo/client/link/error';
 import { ApolloClient, InMemoryCache, HttpLink, from } from '@apollo/client';
 
@@ -42,6 +45,39 @@ export const client = new ApolloClient({
   },
 });
 
+// One renewal at a time, so several requests that find the token expired share a single refresh.
+let renewing: Promise<string | null> | null = null;
+
+/**
+ * The signed-in clinician's token, renewed first when it is about to expire. Without a session this is
+ * empty and the request goes out as before. A session that can no longer be renewed is dropped, which
+ * sends the home page back to the login.
+ */
+export async function sessionAccessToken(): Promise<string | null> {
+  const session = readSession();
+  if (!session) return null;
+  if (isTokenValid(session.token, 60_000)) return session.token;
+  if (!session.refreshToken) {
+    clearSession();
+    return null;
+  }
+  renewing ??= refreshAccessToken(session.refreshToken).finally(() => { renewing = null; });
+  const token = await renewing;
+  if (!token || !isTokenValid(token)) {
+    clearSession();
+    return null;
+  }
+  writeSession({ ...session, token });
+  return token;
+}
+
+export async function authorizationHeader(): Promise<Record<string, string>> {
+  const token = await sessionAccessToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+const SESSION_ERROR = /token|session|unauthori[sz]ed|unauthenticated/i;
+
 /**
  * Simple GraphQL client for making API calls
  */
@@ -50,12 +86,14 @@ export async function graphqlRequest<T = any>(
   variables: Record<string, any> = {}
 ): Promise<T> {
   const url = getApiUrl();
+  const authorization = await authorizationHeader();
 
   try {
     const response = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...authorization,
         'x-api-key': API_KEY,
         'x-organization-id': '67fe35f25e42152fb5185a5e', // Change if dynamic
         Origin: window.location.origin,
@@ -74,7 +112,10 @@ export async function graphqlRequest<T = any>(
     const data = await response.json();
 
     if (data.errors) {
-      throw new Error(data.errors.map((e: any) => e.message).join('\n'));
+      const message = data.errors.map((e: any) => e.message).join('\n');
+      // The server no longer accepts this clinician's session: sign them out of the home page.
+      if (authorization.Authorization && SESSION_ERROR.test(message)) clearSession();
+      throw new Error(message);
     }
 
     return data.data as T;

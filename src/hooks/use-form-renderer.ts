@@ -83,18 +83,16 @@ export const useFormRenderer = (
   const [state, reducerDispatch] = useReducer(wrappedReducer, initialState);
   const committedState = useRef(state);
   useEffect(() => { committedState.current = state; }, [state]);
-  // Notifications belong to event handling, never to the render-time reducer.
+  // The highlighted fields show what the AI changed. The one "Form Updated" toast comes from the
+  // socket hook, so there is no second "N field(s) were updated" toast here.
   const dispatch = useCallback((action: FormAction) => {
     if (action.type === 'MERGE_LLM_DATA' && action.source === 'llm') {
       const differences = findProvidedDifferences(committedState.current, action.data)
         .filter(Boolean);
-      if (differences.length) {
-        setLlmUpdatedFields(new Set(differences));
-        toast({ title: 'Form Updated by AI', description: `${differences.length} field(s) were updated` });
-      }
+      if (differences.length) setLlmUpdatedFields(new Set(differences));
     }
     reducerDispatch(action);
-  }, [toast]);
+  }, []);
 
   // Initialize section transcriptions with empty strings for all sections
   useEffect(() => {

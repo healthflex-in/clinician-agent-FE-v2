@@ -102,7 +102,7 @@ export const LLMUpdatesAlert: React.FC<LLMUpdatesAlertProps> = ({
   if (llmUpdatedFields.size === 0) return null;
 
   return (
-    <Card className="mb-3 bg-yellow-50 border-yellow-300">
+    <Card className="mb-3 bg-stance-neon/15 border-stance-neon/60">
       <CardContent className="p-2 form-card-content">
         <div className="flex justify-between items-center">
           <div>
@@ -118,7 +118,7 @@ export const LLMUpdatesAlert: React.FC<LLMUpdatesAlertProps> = ({
             onClick={onAcceptAll}
             variant="default"
             size="sm"
-            className="text-2xs h-7 px-2 form-button touch-manipulation"
+            className="text-2xs h-7 px-2 form-button touch-manipulation bg-stance-steel text-white hover:bg-stance-steel/90"
           >
             Accept All
           </Button>
@@ -532,6 +532,16 @@ interface InputFieldProps {
   onChange: (path: string, value: any) => void;
 }
 
+// Minimum text box height by line count: 5 lines for history and assessment,
+// 3 lines for diagnosis and plans, 1 line for an objective test's comments,
+// 2 lines for everything else.
+const textareaHeight = (path: string): string => {
+  if (/objectiveAssessment\.tests[.[]\d+\]?\.comments$/.test(path)) return 'h-12 min-h-12 resize-none';
+  if (/(^|\.)(clientHistory|assessment)$/.test(path)) return 'min-h-[9rem]';
+  if (/(^|\.)(diagnosis|plans)$/.test(path)) return 'min-h-[6rem]';
+  return 'min-h-[4.5rem]';
+};
+
 export const InputField: React.FC<InputFieldProps> = ({
   type,
   value,
@@ -542,13 +552,15 @@ export const InputField: React.FC<InputFieldProps> = ({
   onRejectLLMChange,
 }) => {
   const isNonNegativeNumber =
-    /(?:^|\.)(?:repetitions|sessionCount)$/.test(path) ||
+    /(?:^|\.)(?:repetitions|sessionCount|frequency)$/.test(path) ||
     /(?:^|\.)duration\.value$/.test(path) ||
     path === 'rpe.value';
   const maximum = path === 'rpe.value' ? 10 : undefined;
+  // Data type, left and right share one line on a phone, so their boxes are narrow: a little less padding.
+  const compact = /objectiveAssessment\.tests[.[]\d+\]?\.(dataType|left|right)$/.test(path) ? 'px-2 text-[13px] overflow-hidden text-ellipsis' : '';
   const baseClassName = isLLMUpdated
-    ? 'border-yellow-400 bg-yellow-50'
-    : 'border-stance-steel/12 bg-white focus-visible:ring-stance-steel/20 focus-visible:ring-1 text-stance-steel/80 placeholder:text-stance-steel/25 rounded-xl';
+    ? 'border-stance-steel/45 bg-stance-steel/[0.07] rounded-xl'
+    : 'border-stance-steel/20 bg-white focus-visible:ring-stance-steel/20 focus-visible:ring-1 text-stance-steel/80 placeholder:text-stance-steel/25 rounded-xl';
 
   switch (type) {
     case 'number':
@@ -560,13 +572,17 @@ export const InputField: React.FC<InputFieldProps> = ({
             max={maximum}
             placeholder={placeholder}
             onChange={(e) => {
+              if (e.target.value === '') {
+                onChange(path, null);
+                return;
+              }
               const next = Number(e.target.value);
               if (isNonNegativeNumber && next < 0) return;
               if (maximum !== undefined && next > maximum) return;
               onChange(path, next);
             }}
             value={value === null || value === undefined ? '' : value}
-            className={`${baseClassName} text-sm form-input touch-manipulation`}
+            className={`${baseClassName} text-sm form-input touch-manipulation ${compact}`}
           />
           {isLLMUpdated && (
             <button
@@ -586,7 +602,7 @@ export const InputField: React.FC<InputFieldProps> = ({
             value={value || ''}
             placeholder={placeholder}
             onChange={(e) => onChange(path, e.target.value)}
-            className={`${baseClassName} text-sm form-textarea touch-manipulation`}
+            className={`${baseClassName} ${textareaHeight(path)} text-sm form-textarea touch-manipulation`}
           />
           {isLLMUpdated && (
             <button
@@ -607,7 +623,7 @@ export const InputField: React.FC<InputFieldProps> = ({
             value={value || ''}
             placeholder={placeholder}
             onChange={(e) => onChange(path, e.target.value)}
-            className={`${baseClassName} text-sm form-input touch-manipulation`}
+            className={`${baseClassName} text-sm form-input touch-manipulation ${compact}`}
           />
           {isLLMUpdated && (
             <button

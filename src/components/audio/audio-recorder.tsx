@@ -14,6 +14,9 @@ interface RecorderProps {
   onRecordingStart?: () => void;
   onRecordingStop?: () => void;
   onAudioEncoded: (base64Audio: string) => void;
+  // Live mode: each recorder chunk is sent as it is recorded, and onStreamEnd replaces the post-stop encode.
+  onStreamChunk?: (chunk: Blob) => void;
+  onStreamEnd?: () => void;
 }
 
 type RecorderState = 'inactive' | 'recording' | 'paused';
@@ -26,6 +29,8 @@ export const Recorder: React.FC<RecorderProps> = ({
   onRecordingStart,
   onRecordingStop,
   isDisabled = false,
+  onStreamChunk,
+  onStreamEnd,
 }) => {
   const { toast } = useToast();
 
@@ -193,13 +198,21 @@ export const Recorder: React.FC<RecorderProps> = ({
       );
       mediaRecorderRef.current = mediaRecorder;
 
+      const streaming = Boolean(onStreamChunk);
       mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
+        if (e.data.size === 0) return;
+        if (streaming) {
+          onStreamChunk?.(e.data);
+        } else {
           chunksRef.current.push(e.data);
         }
       };
 
       mediaRecorder.onstop = async () => {
+        if (streaming) {
+          onStreamEnd?.();
+          return;
+        }
         await processAudioData();
       };
 
@@ -221,7 +234,8 @@ export const Recorder: React.FC<RecorderProps> = ({
         );
       }
 
-      mediaRecorder.start(100); // Record in 100ms chunks
+      // Live mode sends ~250 ms chunks; the standard path keeps 100 ms chunks.
+      mediaRecorder.start(streaming ? 250 : 100);
       setState('recording');
 
       if (onRecordingStart) {
@@ -234,7 +248,7 @@ export const Recorder: React.FC<RecorderProps> = ({
         description: 'Failed to start recording.',
       });
     }
-  }, [processAudioData, toast, onRecordingStart]);
+  }, [processAudioData, toast, onRecordingStart, onStreamChunk, onStreamEnd]);
 
   // Stop recording
   const stopRecording = React.useCallback(() => {

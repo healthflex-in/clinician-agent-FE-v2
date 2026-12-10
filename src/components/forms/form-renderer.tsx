@@ -20,6 +20,7 @@ import { useFormSubmitHandlers } from '../../handlers/form-submit-handlers';
 import { useTranscriptionRenderers } from './form-transcription-renderers';
 import { useLLMUpdateHandler } from '../../handlers/form-llm-update-handler';
 import { useTranscriptionHandlers } from '../../handlers/form-transcription-handlers';
+import { usesCardLayout } from '@/constants';
 
 // Enhanced FormRendererProps interface with auto-submit options
 interface EnhancedFormRendererProps extends FormRendererProps {
@@ -364,11 +365,19 @@ export const FormRenderer = React.forwardRef<
       onChange,
     ]);
 
+    // A clinician's own edit. It goes through the same reducer as everything else, so Save, the
+    // progress ribbon and the saved draft all see it.
+    const updateField = React.useCallback(
+      (path: string, value: any) => formState.dispatch({ type: 'UPDATE_FIELD', path, value }),
+      [formState.dispatch]
+    );
+
     // Expose methods to parent via ref
     React.useImperativeHandle(
       ref,
       () => ({
         getFormData: () => formState.state,
+        updateField,
         cancelPendingAutoSubmit: submitHandlers.cancelAutoSubmit,
         updateFormWithLLMData: llmUpdateHandler.updateFormWithLLMData,
         updatePlanTranscription: transcriptionHandlers.updatePlanTranscription,
@@ -387,6 +396,7 @@ export const FormRenderer = React.forwardRef<
         transcriptionHandlers,
         resetProcessedState,
         resetForm,
+        updateField,
       ]
     );
 
@@ -437,7 +447,7 @@ export const FormRenderer = React.forwardRef<
         )}
 
         {/* Form fields */}
-        <div className="space-y-2">
+        <div className={`space-y-2 ${usesCardLayout(formKey) ? 'mx-auto w-full max-w-2xl px-1 sm:px-0' : ''}`}>
           {fieldRenderers.renderField(schema, '', 'root')}
         </div>
 

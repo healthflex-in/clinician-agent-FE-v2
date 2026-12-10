@@ -76,7 +76,7 @@ describe('appointment initialization', () => {
     expect(fetchReportByAppointment).not.toHaveBeenCalled();
   });
 
-  it('restores the latest local draft when refresh happened before autosave', async () => {
+  it('restores the latest local draft after a refresh, but does not save it by itself while automatic saving is off', async () => {
     localStorage.setItem('clinician-agent-draft:appointment:assessment', JSON.stringify({
       savedAt: Date.now(),
       data: { subjectiveAssessment: { assessment: 'Unsaved latest edit' } },
@@ -94,14 +94,9 @@ describe('appointment initialization', () => {
     await act(async () => { await Promise.resolve(); });
 
     expect(result.current.formData.subjectiveAssessment.assessment).toBe('Unsaved latest edit');
-    expect(submitFormData).toHaveBeenCalledOnce();
-    expect(submitFormData).toHaveBeenCalledWith(expect.objectContaining({
-      state: { subjectiveAssessment: { assessment: 'Unsaved latest edit' } },
-      appointmentId: 'appointment',
-      formKey: 'assessment',
-      isAutoSubmit: true,
-    }));
-    expect(localStorage.getItem('clinician-agent-draft:appointment:assessment')).toBeNull();
+    // The draft is back in the form, and it is saved only when the clinician taps Save.
+    expect(submitFormData).not.toHaveBeenCalled();
+    expect(localStorage.getItem('clinician-agent-draft:appointment:assessment')).not.toBeNull();
   });
 
   it('clears prefetched fields and changes the renderer reset key', async () => {

@@ -20,6 +20,13 @@ import { VoiceRecorderSection } from '@/components/audio';
 // Phase 3: Form Management
 import { useFormManagement } from '@/hooks';
 import { FormSection } from '@/components/sections';
+import { ProgressRibbon } from '@/components/forms/progress-ribbon';
+import { NoteView } from '@/components/forms/note-view';
+import { FormTitle, PageHeader } from '@/components/layout/page-header';
+import { AUTO_SUBMIT_ENABLED, usesCardLayout } from '@/constants';
+import { sectionProgress } from '@/utils/section-progress';
+import { AccessEnded } from '@/auth/access-ended';
+import { saveButtonState } from '@/utils/save-button';
 
 // Import global styles
 import '@/styles/globalStyles.css';
@@ -39,6 +46,7 @@ const FormPage = () => {
   } = useParams<FormPageParams>();
 
   const formRendererRef = React.useRef<FormRendererRef>(null);
+  const pageTitle = formKey === 'firstAssessment' ? 'First Assessment' : formKey === 'assessment' ? 'Follow-up Assessment' : formKey;
 
   // Initialize schema based on formKey
   const schema =
@@ -94,6 +102,10 @@ const FormPage = () => {
     handleAudioEncoded,
     handleRecordingStop,
     handleRecordingStart,
+    handleLiveStreamStart,
+    handleLiveStreamChunk,
+    handleLiveStreamEnd,
+    liveStreamEnabled,
     handleFieldAudioEncoded,
     handleProcessTranscription,
     handleFieldTranscriptionProcess,
@@ -103,12 +115,17 @@ const FormPage = () => {
     resetSession,
     setSuggestions,
     setTranscription,
+    authFailed,
   } = useVoiceRecorder({
     microphonePermission,
     formKey,
     formData,
     formRendererRef, // FIXED: Pass the ref
+    patientId,
+    appointmentId,
   });
+
+  const saveState = saveButtonState({ isSubmitting, isProcessing });
 
   // Full reset: clear the renderer's internal reducer (what the fields actually
   // render from) AND the parent form state / localStorage. Clearing only the
@@ -145,6 +162,9 @@ const FormPage = () => {
       console.error(`Invalid form key: ${formKey}`);
     }
   }, [formKey, toast]);
+
+  // The server refused, or ended, this visit's access: say so, and keep what was typed.
+  if (authFailed) return <AccessEnded />;
 
   // Show loading state while checking permissions
   if (microphonePermission === 'checking') {
@@ -192,45 +212,29 @@ const FormPage = () => {
           }}
         />
 
-        {/* Header — matches customer-agent-fe exactly */}
-        <header className="bg-stance-steel/80 backdrop-blur-md z-10">
-          <div className="max-w-5xl mx-auto px-5 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <img src="/logo-white.png" alt="Stance Health" className="h-7 w-auto" />
-              <div className="w-px h-5 bg-white/15" />
-              <div className="flex flex-col leading-none">
-                <span className="text-[9px] uppercase tracking-[0.18em] text-white/35 font-semibold">Clinician Agent</span>
-                <span className="font-display text-base font-bold text-white mt-0.5">
-                  {formKey.charAt(0).toUpperCase() + formKey.slice(1)} Form
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="text-right">
-                <span className="text-[9px] uppercase tracking-[0.18em] text-white/35 font-semibold block">Patient</span>
-                <span className="text-sm font-semibold text-white/80">{patientName || 'Unknown'}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className={`h-1.5 w-1.5 rounded-full ${isConnected ? 'bg-stance-neon' : 'bg-yellow-400 animate-pulse'}`} />
-              </div>
-            </div>
-          </div>
-        </header>
+        <PageHeader patientName={patientName} isConnected={isConnected} />
 
-        <main className="flex-1 flex flex-col overflow-hidden relative">
-          {/* Background accents */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-5xl h-full pointer-events-none overflow-hidden opacity-10">
-            <div className="absolute -top-24 -left-24 w-96 h-96 bg-stance-neon rounded-full blur-[128px]" />
-            <div className="absolute top-1/2 -right-24 w-64 h-64 bg-stance-stone rounded-full blur-[96px]" />
-          </div>
+        {/* Panel: a straight edge under the bar, a soft gradient in its lower part, progress under the title */}
+        <div className="stance-panel relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <FormTitle title={pageTitle} />
+          {usesCardLayout(formKey) && <ProgressRibbon sections={sectionProgress(schema, formData, formKey)} />}
 
-          {/* Card — flex column so form scrolls, recorder+actions stick at bottom */}
-          <div className="flex-1 min-h-0 flex flex-col bg-[#F0F3F8] shadow-[0_-8px_32px_rgba(0,0,0,0.2)] rounded-t-[32px] md:rounded-t-[48px] mt-2">
+        <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col">
 
             {/* Scrollable form area */}
             <div className="flex-1 min-h-0 overflow-y-auto
                             [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-stance-steel/20 [&::-webkit-scrollbar-thumb]:rounded-full">
-              <div className="max-w-3xl mx-auto px-6 py-8 space-y-6">
+              <div className="mx-auto max-w-3xl space-y-6 px-4 pb-6 pt-3 sm:px-5">
+                {/* Version B: the note is what the clinician sees. The form stays mounted but hidden, so it
+                    still receives the dictation and Save reads the same state as before. */}
+                <NoteView
+                  key={`${appointmentId}:${formKey}:${resetVersion}`}
+                  formKey={formKey}
+                  formData={formData}
+                  onEdit={(path, value) => formRendererRef.current?.updateField(path, value)}
+                />
+                <div className="hidden" aria-hidden="true">
                 <FormSection
                   key={`${appointmentId}:${formKey}:${resetVersion}`}
                   schema={schema}
@@ -254,17 +258,18 @@ const FormPage = () => {
                   onPlanTranscriptionClear={handlePlanTranscriptionClear}
                   onTranscriptionProcess={handleFieldTranscriptionProcess}
                   onSectionTranscriptionClear={handleSectionTranscriptionClear}
-                  autoSubmitOnLLMUpdate={true}
+                  autoSubmitOnLLMUpdate={AUTO_SUBMIT_ENABLED}
                   autoSubmitDelay={3000}
                 />
+                </div>
               </div>
             </div>
 
             {/* Bottom dock — recorder + actions, always visible */}
-            <div className="border-t border-stance-steel/8 bg-[#F0F3F8]">
+            <div className="bg-transparent">
               <div className="max-w-3xl mx-auto">
                 {/* Voice Recorder compact strip */}
-                <div className="px-6 pt-3 pb-2">
+                <div className="px-4 pt-1 pb-0">
                   <VoiceRecorderSection
                     isConnected={isConnected}
                     suggestions={suggestions}
@@ -280,7 +285,12 @@ const FormPage = () => {
                     onAutoProcess={handleAutoProcess}
                     onAudioEncoded={handleAudioEncoded}
                     onRecordingStop={() => handleRecordingStop()}
-                    onRecordingStart={() => handleRecordingStart()}
+                    onRecordingStart={() => {
+                      handleRecordingStart();
+                      handleLiveStreamStart();
+                    }}
+                    onStreamChunk={liveStreamEnabled ? handleLiveStreamChunk : undefined}
+                    onStreamEnd={liveStreamEnabled ? handleLiveStreamEnd : undefined}
                     onProcessTranscription={handleProcessTranscription}
                     onShowPermissionDialog={() => setShowPermissionDialog(true)}
                     onGlobalTranscriptionChange={handleGlobalTranscriptionChange}
@@ -288,7 +298,7 @@ const FormPage = () => {
                 </div>
 
                 {/* Action buttons — right-aligned, with safe-area bottom padding */}
-                <div className="px-6 pt-2 pb-5 flex items-center justify-end gap-3" style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom, 20px))' }}>
+                <div className="px-4 pt-1 pb-2 flex items-center justify-end gap-3" style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom, 8px))' }}>
                   <button
                     onClick={handleFullReset}
                     className="flex items-center gap-1.5 text-sm text-stance-steel/40 hover:text-stance-steel/70 transition-colors px-3 py-2"
@@ -302,10 +312,11 @@ const FormPage = () => {
                       formRendererRef.current?.cancelPendingAutoSubmit();
                       void handleFormSubmit(currentFormData);
                     }}
-                    disabled={isSubmitting}
-                    className="flex items-center gap-2 h-10 px-6 bg-stance-steel text-white text-sm font-bold rounded-xl hover:bg-stance-steel/90 active:scale-[0.98] transition-all shadow-md ring-2 ring-stance-neon ring-offset-2 ring-offset-[#F0F3F8] disabled:opacity-50"
+                    disabled={saveState.disabled}
+                    className="flex items-center gap-2 h-10 px-6 bg-stance-steel text-white text-sm font-bold rounded-xl hover:bg-stance-steel/90 active:scale-[0.98] transition-all shadow-md ring-2 ring-stance-neon ring-offset-2 ring-offset-[#F5F8F5] disabled:opacity-50"
                   >
-                    {isSubmitting ? 'Saving...' : 'Save Assessment'}
+                    {saveState.label}
+                    {!saveState.disabled && <span className="text-stance-neon">→</span>}
                   </button>
                 </div>
               </div>
@@ -313,6 +324,7 @@ const FormPage = () => {
 
           </div>
         </main>
+        </div>
       </div>
     </ThemeProvider>
   );

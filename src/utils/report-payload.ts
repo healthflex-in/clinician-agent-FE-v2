@@ -1,4 +1,6 @@
 /** One serializer for manual and automatic report saves. */
+import { toFrequency, toSessionType } from './recommendation-options';
+
 const OMIT = new Set(['record', '__typename', '_id', 'createdAt', 'updatedAt']);
 
 function clean(value: any, key = ''): any {
@@ -14,143 +16,232 @@ function clean(value: any, key = ''): any {
   return key === 'load' && typeof value === 'number' ? String(value) : value;
 }
 
-function measurement(value: any) {
-  if (value === '' || value === null || value === undefined) return null;
-  if (typeof value === 'boolean') throw new Error('Invalid measurement');
-  const number = Number(value);
-  if (!Number.isFinite(number)) throw new Error('Invalid measurement');
-  return number;
-}
-
-function nonNegative(value: any, label: string, numericText = false) {
-  if (value === '' || value === null || value === undefined) return;
+const has = (object: any, name: string) => Object.prototype.hasOwnProperty.call(object ?? {}, name);
+const text = (value: any): string => (value === null || value === undefined ? '' : String(value));
+// The dashboard stores NPRS as one whole number from 0 to 10, so "7/10" is saved as "7".
+const wholeNprs = (value: any): string => {
+  const match = String(value ?? '').match(/^\s*(\d{1,2})(?!\d)/);
+  return match && Number(match[1]) <= 10 ? String(Number(match[1])) : '';
+};
+const numberOrNull = (value: any): number | null => {
+  if (value === null || value === undefined || String(value).trim() === '') return null;
   const parsed = Number(value);
-  // Loads may contain valid non-numeric descriptions such as "bodyweight".
-  if (!Number.isFinite(parsed)) {
-    if (numericText) return;
-    throw new Error(`${label} must be a valid number`);
+  if (!Number.isFinite(parsed)) throw new Error('Recommendation numbers must be valid numbers');
+  return parsed;
+};
+/** A goal's target date goes to the dashboard as a date (YYYY-MM-DD), never as text such as "1 month". */
+const goalDate = (value: unknown): string => {
+  const raw = text(value).trim();
+  const date = /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : '';
+  return date && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date ? date : '';
+};
+const goalRows = (rows: any): { goal: string; targetDate: string }[] =>
+  (Array.isArray(rows) ? rows : []).map((row: any) => ({
+    goal: text(row?.goal),
+    targetDate: goalDate(row?.targetDate),
+  }));
+
+/**
+ * One objective test of a First Assessment, in the dashboard's shape. A measurement stays text in
+ * value / left / right. A Positive or Negative result goes in the dashboard's result fields
+ * (positiveNegative / leftPositiveNegative / rightPositiveNegative), the same fields a follow-up uses and
+ * the ones the dashboard form marks its buttons from. The word is not also kept as text: the dashboard
+ * reads those boxes as numbers.
+ */
+function firstAssessmentTest(row: any) {
+  const test: Record<string, any> = {
+    testName: text(row?.testName),
+    unitName: text(row?.unitName),
+    value: text(row?.value),
+    left: text(row?.left),
+    right: text(row?.right),
+    dataType: text(row?.dataType),
+    comments: text(row?.comments),
+    // The dashboard shows its test dropdown only when the row carries the catalogue _id.
+    ...(text(row?.objectId) ? { objectId: text(row?.objectId) } : {}),
+  };
+  // One result for the whole test ("Positive/Negative"), or one per side ("B/L : Positive/ Negative").
+  const single = /^positive\s*\/\s*negative$/i.test(test.dataType.trim());
+  const resultFields: Record<string, string> = {
+    value: 'positiveNegative', left: 'leftPositiveNegative', right: 'rightPositiveNegative',
+  };
+  if (single) {
+    const result = resultOf(row?.value) ?? resultOf(row?.left) ?? resultOf(row?.right);
+    if (result) test.positiveNegative = result;
   }
-  if (parsed < 0) throw new Error(`${label} cannot be negative`);
+  for (const side of ['value', 'left', 'right']) {
+    const result = resultOf(row?.[side]);
+    if (!result) continue;
+    if (!single) test[resultFields[side]] = result;
+    test[side] = '';
+  }
+  // A box with nothing in it is left out, not sent as "": the dashboard reads a "" in a number box as NaN.
+  for (const side of ['value', 'left', 'right']) if (test[side] === '') delete test[side];
+  return test;
 }
 
-function validatePlanNumbers(data: any) {
-  const plans = data?.plan?.plans ?? data?.plans;
-  if (!Array.isArray(plans)) return;
-  plans.forEach((plan: any) => {
-    nonNegative(plan?.duration?.value, 'Duration');
-    const sets = plan?.set ?? plan?.sets;
-    if (!Array.isArray(sets)) return;
-    sets.forEach((set: any) => {
-      nonNegative(set?.repetitions, 'Repetitions');
-      nonNegative(set?.load, 'Load', true);
-    });
-  });
-}
-
-function tests(rows: any, preserveText = false) {
-  if (!Array.isArray(rows)) throw new Error('Invalid assessment tests');
-  return rows.map(row => {
-    if (!row || typeof row !== 'object' || Array.isArray(row)) {
-      throw new Error('Invalid assessment test');
-    }
-    const result: Record<string, any> = {};
-    if ('testName' in row || 'name' in row) result.testName = row.testName ?? row.name ?? '';
-    if ('unitName' in row || 'unit' in row) result.unitName = row.unitName ?? row.unit ?? '';
-    if ('comments' in row || 'details' in row) result.comments = row.comments ?? row.details ?? '';
-    const notes: string[] = [];
-    for (const name of ['value', 'left', 'right']) {
-      if (Object.prototype.hasOwnProperty.call(row, name)) {
-        if (preserveText && typeof row[name] === 'string' && row[name].trim() && !Number.isFinite(Number(row[name]))) {
-          notes.push(`${name}: ${row[name].trim()}`);
-          result[name] = null;
-        } else {
-          result[name] = measurement(row[name]);
-        }
-      }
-    }
-    if (notes.length) result.comments = [result.comments, ...notes].filter(Boolean).join('; ');
-    return result;
-  });
-}
-
+/**
+ * First assessment payload: the dashboard field set (see schemas/form-schemas.ts).
+ * Objective results (value, left, right) stay as text so Positive/Negative can be saved.
+ */
 function firstAssessmentPayload(data: any) {
-  const objectiveSource = Object.prototype.hasOwnProperty.call(data, 'objectiveAssessment')
-    ? data.objectiveAssessment
-    : data.objectiveAssessments?.[0];
   const result: Record<string, any> = {};
 
-  if (data.clinicalDetails && typeof data.clinicalDetails === 'object') {
-    result.clinicalDetails = Object.fromEntries(
-      ['clinicalHistory', 'chiefComplaint', 'duration']
-        .filter(name => Object.prototype.hasOwnProperty.call(data.clinicalDetails, name))
-        .map(name => [name, data.clinicalDetails[name]])
-    );
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'subjectiveAssessments')) {
-    result.subjectiveAssessments = (Array.isArray(data.subjectiveAssessments)
-      ? data.subjectiveAssessments
-      : []).map((row: any) => ({
-        ...(row && ('testName' in row || 'name' in row)
-          ? { testName: row.testName ?? row.name ?? '' } : {}),
-        ...(row && ('conclusion' in row || 'description' in row || 'details' in row)
-          ? { conclusion: row.conclusion ?? row.description ?? row.details ?? '' } : {}),
-      }));
-  }
-  if (objectiveSource !== undefined) {
-    result.objectiveAssessments = objectiveSource === null
-      ? null
-      : [{ tests: tests(objectiveSource?.tests || [], true) }];
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'subjectiveGoals')) {
-    result.subjectiveGoals = (Array.isArray(data.subjectiveGoals)
-      ? data.subjectiveGoals
-      : []).map((row: any) => ({
-        goalDetails: row?.goalDetails ?? row?.goal ?? '',
-        targetDate: row?.targetDate ?? '',
-      }));
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'objectiveGoals')) {
-    result.objectiveGoals = (Array.isArray(data.objectiveGoals)
-      ? data.objectiveGoals
-      : []).map((row: any) => ({
-        goalName: row?.goalName ?? '',
-        goalCategory: row?.goalCategory ?? '',
-        unitName: row?.unitName ?? '',
-        value: row?.value ?? '',
-        targetDate: row?.targetDate ?? '',
-      }));
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'recommendation')) {
-    result.recommendation = (Array.isArray(data.recommendation)
-      ? data.recommendation
-      : []).map((row: any) => ({
-        sessionType: row?.sessionType ?? '',
-        sessionFrequency: row?.sessionFrequency ?? row?.frequency ?? '',
-      }));
-  }
-  if (Object.prototype.hasOwnProperty.call(data, 'patientAdvice')) {
-    result.patientAdvice = {
-      adviceDetails: data.patientAdvice?.adviceDetails ?? data.patientAdvice?.details ?? '',
+  if (has(data, 'clinicalDetails')) {
+    result.clinicalDetails = {
+      chiefComplaints: text(data.clinicalDetails?.chiefComplaints),
+      clientHistory: text(data.clinicalDetails?.clientHistory),
+      nprs: wholeNprs(data.clinicalDetails?.nprs),
     };
+  }
+  if (has(data, 'subjectiveAssessment')) {
+    result.subjectiveAssessment = { assessment: text(data.subjectiveAssessment?.assessment) };
+  }
+  if (has(data, 'objectiveAssessment')) {
+    const rows = Array.isArray(data.objectiveAssessment?.tests) ? data.objectiveAssessment.tests : [];
+    result.objectiveAssessment = { tests: rows.map(firstAssessmentTest) };
+  }
+  if (has(data, 'patientGoals')) {
+    result.patientGoals = {
+      shortTermGoals: goalRows(data.patientGoals?.shortTermGoals),
+      longTermGoals: goalRows(data.patientGoals?.longTermGoals),
+    };
+  }
+  if (has(data, 'provisionalDiagnosis')) {
+    result.provisionalDiagnosis = { diagnosis: text(data.provisionalDiagnosis?.diagnosis) };
+  }
+  if (has(data, 'recommendations')) {
+    result.recommendations = (Array.isArray(data.recommendations) ? data.recommendations : []).map((row: any) => ({
+      sessionType: toSessionType(row?.sessionType),
+      frequency: toFrequency(row?.frequency),
+      // The API stores the session count as a whole number.
+      sessionCount: (() => {
+        const count = numberOrNull(row?.sessionCount);
+        return count === null ? null : Math.round(count);
+      })(),
+    }));
+  }
+  if (has(data, 'advice')) {
+    result.advice = { advice: text(data.advice?.advice) };
+  }
+  if (has(data, 'doctorsNote')) {
+    result.doctorsNote = text(data.doctorsNote);
+  }
+  return result;
+}
+
+const RESULTS: Record<string, 'POSITIVE' | 'NEGATIVE'> = { positive: 'POSITIVE', negative: 'NEGATIVE' };
+const resultOf = (value: any): 'POSITIVE' | 'NEGATIVE' | null =>
+  RESULTS[String(value ?? '').trim().toLowerCase()] ?? null;
+
+/** A whole, non-negative number for the dashboard's Int fields (repetitions, duration, RPE). */
+function wholeNumber(value: any, label: string, max = Infinity): number | null {
+  if (value === '' || value === null || value === undefined) return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) throw new Error(`${label} must be a valid number`);
+  if (parsed < 0) throw new Error(`${label} cannot be negative`);
+  if (parsed > max) throw new Error(`${label} must be at most ${max}`);
+  return Math.round(parsed);
+}
+
+/** A measurement for the dashboard's Float fields; null when blank. */
+function measured(value: any): number | null {
+  if (value === '' || value === null || value === undefined) return null;
+  if (typeof value === 'boolean') throw new Error('Invalid measurement');
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+/**
+ * One objective row in the dashboard's follow-up shape: value/left/right are numbers and a Positive or
+ * Negative result goes in positiveNegative / leftPositiveNegative / rightPositiveNegative. Any other
+ * text in a number box is kept in the comments, so one odd entry never blocks the save.
+ */
+function followUpTest(row: any) {
+  const test: Record<string, any> = {
+    ...(text(row?.objectId) ? { objectId: text(row.objectId) } : {}),
+    testName: text(row?.testName),
+    unitName: text(row?.unitName),
+    dataType: text(row?.dataType),
+  };
+  const single = /^positive\s*\/\s*negative$/i.test(text(row?.dataType).trim());
+  const notes: string[] = [];
+  const resultFields: Record<string, string> = {
+    value: 'positiveNegative', left: 'leftPositiveNegative', right: 'rightPositiveNegative',
+  };
+  if (single) {
+    // One result for the whole test.
+    const result = resultOf(row?.value) ?? resultOf(row?.left) ?? resultOf(row?.right);
+    if (result) test.positiveNegative = result;
+  }
+  for (const side of ['value', 'left', 'right']) {
+    const raw = row?.[side];
+    const result = resultOf(raw);
+    if (result) {
+      if (!single) test[resultFields[side]] = result;
+      continue;
+    }
+    const number = measured(raw);
+    if (number === null) continue;
+    if (Number.isNaN(number)) notes.push(`${side}: ${text(raw).trim()}`);
+    else test[side] = number;
+  }
+  test.comments = [text(row?.comments).trim(), ...notes].filter(Boolean).join('; ');
+  return test;
+}
+
+const hasContent = (test: Record<string, any>): boolean =>
+  Object.entries(test).some(([key, value]) =>
+    !['unitName', 'dataType', 'objectId'].includes(key) && value !== '' && value !== null && value !== undefined);
+
+function followUpPlan(plan: any) {
+  const rows = Array.isArray(plan?.plans) ? plan.plans : [];
+  return {
+    advice: text(plan?.advice),
+    plans: rows.map((row: any) => ({
+      exercise: text(row?.exercise),
+      comments: text(row?.comments),
+      // The form starts every exercise with blank sets; only sets with something in them are saved.
+      set: (Array.isArray(row?.set) ? row.set : []).map((set: any) => ({
+        repetitions: wholeNumber(set?.repetitions, 'Repetitions') ?? 0,
+        load: text(set?.load),
+        unit: text(set?.unit),
+      })).filter((set: any) => set.repetitions || set.load.trim() || set.unit.trim()),
+      duration: { value: wholeNumber(row?.duration?.value, 'Duration') ?? 0, unit: text(row?.duration?.unit) },
+    })).filter((row: any) => row.exercise.trim() || row.comments.trim()),
+  };
+}
+
+/**
+ * Follow-up payload, in the exact shape the dashboard stores and reads (see schemas/form-schemas.ts):
+ * plan { advice, plans[{ exercise, comments, set[{ repetitions, load, unit }], duration { value, unit } }] },
+ * subjectiveAssessment, objectiveAssessment [{ tests }] and rpe { value }.
+ */
+function followUpPayload(data: any) {
+  const result: Record<string, any> = {};
+  if (has(data, 'plan')) result.plan = followUpPlan(data.plan);
+  if (has(data, 'subjectiveAssessment')) {
+    result.subjectiveAssessment = { assessment: text(data.subjectiveAssessment?.assessment) };
+  }
+  if (has(data, 'objectiveAssessment')) {
+    const rows = Array.isArray(data.objectiveAssessment?.tests) ? data.objectiveAssessment.tests : [];
+    result.objectiveAssessment = [{ tests: rows.map(followUpTest).filter(hasContent) }];
+  }
+  if (has(data, 'rpe')) {
+    const value = wholeNumber(data.rpe?.value, 'RPE', 10);
+    if (value !== null) result.rpe = { value };
   }
   return result;
 }
 
 export function buildReportPayload(formKey: string, form: any): any {
-  if (!['assessment', 'firstAssessment', 'snc', 'physio'].includes(formKey)) {
+  if (!['assessment', 'firstAssessment'].includes(formKey)) {
     throw new Error('Unsupported form type');
   }
   if (!form || typeof form !== 'object' || Array.isArray(form)) throw new Error('Invalid form');
   const data = clean(form);
   if (formKey === 'firstAssessment') return { firstAssessment: firstAssessmentPayload(data) };
-  validatePlanNumbers(data);
-  if (data.objectiveAssessment?.tests) data.objectiveAssessment.tests = tests(data.objectiveAssessment.tests);
-  if (data.tests) data.tests = tests(data.tests);
-  if (data.rpe && Object.prototype.hasOwnProperty.call(data.rpe, 'value')) {
-    data.rpe.value = measurement(data.rpe.value);
-    if (data.rpe.value !== null && (data.rpe.value < 0 || data.rpe.value > 10)) throw new Error('RPE must be between 0 and 10');
-  }
-  return { [formKey]: data };
+  return { assessment: followUpPayload(data) };
 }
 
 // One ordered queue per appointment; failures do not block subsequent saves.

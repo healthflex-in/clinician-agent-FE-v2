@@ -12,6 +12,8 @@
  * merge-with-defaults step lines up field-for-field.
  */
 
+import { storedTestToForm } from './first-assessment';
+
 type AnyRecord = Record<string, any> | null | undefined;
 
 const str = (v: any): string => (v === null || v === undefined ? '' : String(v));
@@ -93,21 +95,11 @@ function mapObjectiveGoals(rec: Record<string, any>): any[] {
 }
 
 /**
- * Map objectiveAssessment tests from records into the schema test shape.
- * The assessment schema uses numeric value/left/right; the firstAssessment
- * schema uses strings. `numeric` selects which.
+ * Map objectiveAssessment tests from records into the schema test shape. Both forms use the same
+ * row: results are text, with the dashboard's Positive/Negative fields turned back into words.
  */
-function mapTests(tests: any, numeric: boolean): any[] {
-  if (!Array.isArray(tests)) return [];
-  const val = (v: any) => (numeric ? num(v) : str(v));
-  return tests.map((t) => ({
-    testName: str(t?.testName),
-    unitName: str(t?.unitName),
-    value: val(t?.value),
-    left: val(t?.left),
-    right: val(t?.right),
-    comments: str(t?.comments),
-  }));
+function mapTests(tests: any): any[] {
+  return Array.isArray(tests) ? tests.map(storedTestToForm) : [];
 }
 
 /**
@@ -131,6 +123,10 @@ export function mapRecordsToAssessment(records: AnyRecord): any {
   let plans = Array.isArray(planRec.plans)
     ? planRec.plans.map((p: any) => ({
         exercise: str(p?.exercise),
+        duration: {
+          value: num(p?.duration?.value),
+          unit: str(p?.duration?.unit),
+        },
         comments: str(p?.comments),
         set: Array.isArray(p?.set)
           ? p.set.map((s: any) => ({
@@ -139,10 +135,6 @@ export function mapRecordsToAssessment(records: AnyRecord): any {
               unit: str(s?.unit),
             }))
           : [{ repetitions: 0, load: '', unit: '' }],
-        duration: {
-          value: num(p?.duration?.value),
-          unit: str(p?.duration?.unit),
-        },
       }))
     : [];
 
@@ -158,9 +150,9 @@ export function mapRecordsToAssessment(records: AnyRecord): any {
           : [
               {
                 exercise: '',
+                duration: { value: 0, unit: '' },
                 comments: '',
                 set: [{ repetitions: 0, load: '', unit: '' }],
-                duration: { value: 0, unit: '' },
               },
             ],
     },
@@ -168,7 +160,7 @@ export function mapRecordsToAssessment(records: AnyRecord): any {
       assessment: str(rec.subjectiveAssessment?.assessment),
     },
     objectiveAssessment: {
-      tests: mapTests(rec.objectiveAssessment?.tests, true),
+      tests: mapTests(rec.objectiveAssessment?.tests),
     },
     rpe: {
       value: num(rec.rpe?.value),
@@ -223,7 +215,7 @@ export function mapRecordsToFirstAssessment(records: AnyRecord): any {
     cd.clientHistory
   );
 
-  const tests = mapTests(rec.objectiveAssessment?.tests, false);
+  const tests = mapTests(rec.objectiveAssessment?.tests);
 
   const recommendations = Array.isArray(rec.recommendations)
     ? rec.recommendations.map((r: any) => ({

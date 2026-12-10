@@ -114,14 +114,10 @@ button {
   font-family: inherit;
 }
 
-input[type='text'],
-input[type='number'],
-input[type='email'],
-input[type='password'],
-input[type='search'],
-input[type='tel'],
-input[type='url'],
-textarea {
+/* :where() keeps this default at zero specificity, so a component's own rounded-* class always wins.
+   Without it the 4px here beat the 12px on inputs, and text boxes and comment boxes did not match. */
+:where(input[type='text'], input[type='number'], input[type='email'], input[type='password'],
+  input[type='search'], input[type='tel'], input[type='url'], textarea) {
   -webkit-appearance: none;
   appearance: none;
   border-radius: var(--border-radius-md);
@@ -352,4 +348,45 @@ p {
 *:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* Live listening bars shown while the recorder is capturing audio. */
+@keyframes stance-listen {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+
+.stance-listen-bar {
+  transform-origin: center;
+  animation: stance-listen 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stance-listen-bar {
+    animation: none;
+    transform: scaleY(0.7);
+  }
+}
+
+/* The form panel under the navy bar: near-white at the top, and in its lower part soft pastel swooshes that run
+   from lime at the bottom left through mint to pale blue at the right. One surface, no column, no divider. */
+.stance-panel {
+  position: relative;
+  background-color: #f7f9fc;
+  background-image: linear-gradient(180deg, #f8fafd 0%, #f5f8fa 60%, #f3f7f6 100%);
+}
+.stance-panel::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62%;
+  pointer-events: none;
+  z-index: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 520' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='1' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23D3E8A0' stop-opacity='.55'/%3E%3Cstop offset='.55' stop-color='%23DCEBE6' stop-opacity='.4'/%3E%3Cstop offset='1' stop-color='%23DCE6F5' stop-opacity='.45'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='1' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23C9E08E' stop-opacity='.6'/%3E%3Cstop offset='.6' stop-color='%23D6E6D8' stop-opacity='.45'/%3E%3Cstop offset='1' stop-color='%23D5E2F2' stop-opacity='.5'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23C4DE80' stop-opacity='.6'/%3E%3Cstop offset='.7' stop-color='%23D3E8A0' stop-opacity='.2'/%3E%3Cstop offset='1' stop-color='%23D3E8A0' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23a)' d='M0 180 C90 165 170 225 250 185 C320 150 360 105 390 85 L390 520 L0 520Z'/%3E%3Cpath fill='url(%23b)' d='M0 320 C80 290 170 345 260 313 C330 288 370 262 390 247 L390 520 L0 520Z'/%3E%3Cpath fill='url(%23c)' d='M0 425 C70 405 140 455 230 445 C300 437 350 460 390 455 L390 520 L0 520Z'/%3E%3C/svg%3E") no-repeat bottom / 100% 100%;
+}
+.stance-panel > * {
+  position: relative;
+  z-index: 1;
 }

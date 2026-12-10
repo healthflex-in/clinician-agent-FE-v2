@@ -1,4 +1,4 @@
-import { FIRST_ASSESSMENT_FIELDS } from './first-assessment';
+import { ASSESSMENT_FIELDS, FIRST_ASSESSMENT_FIELDS } from './first-assessment';
 import { graphqlRequest, saveReport } from './graphql-client';
 export { graphqlRequest } from './graphql-client';
 
@@ -10,6 +10,15 @@ export async function updateAgentReport(input: {
   input: any;
 }) {
   return saveReport(input.appointmentId, input.formKey || localStorage.getItem('formKey') || 'assessment', input.input);
+}
+
+/** The appointment's visit type (FIRST_VISIT, FOLLOW_UP, ...), or null when it cannot be read. */
+export async function fetchVisitType(appointmentId: string): Promise<string | null> {
+  const result = await graphqlRequest<any>(
+    `query VisitType($id: ID!) { appointment(id: $id) { _id visitType } }`,
+    { id: appointmentId },
+  );
+  return result?.appointment?.visitType ?? null;
 }
 
 /**
@@ -314,44 +323,7 @@ export async function createAgentReport(input: any, formKey = "assessment") {
         updatedAt
         version
         isActive
-        assessment {
-          plan {
-            advice
-            record
-            plans {
-              exercise
-              comments
-              set {
-                repetitions
-                load
-                unit
-              }
-              duration {
-                value
-                unit
-              }
-            }
-          }
-          subjectiveAssessment {
-            assessment
-            record
-          }
-          objectiveAssessment {
-            record
-            tests {
-              testName
-              unitName
-              value
-              left
-              right
-              comments
-            }
-          }
-          rpe {
-            value
-            record
-          }
-        }
+        assessment { ${ASSESSMENT_FIELDS} }
       }
     }
   `;
@@ -419,11 +391,16 @@ export async function fetchReportByAppointment(
           }
           objectiveAssessment {
             tests {
+              objectId
               testName
               unitName
+              dataType
               value
               left
               right
+              positiveNegative
+              leftPositiveNegative
+              rightPositiveNegative
               comments
             }
           }

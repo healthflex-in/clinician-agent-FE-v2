@@ -3,8 +3,10 @@ import { RefreshCw } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { getNestedValue } from '@/utils/schema-utils';
-import { FORM_SECTIONS } from '@/constants';
+import { ARRAY_ITEM_LAYOUTS, FIELD_LABELS, FORM_SECTIONS, NUMBER_FIELDS, SECTION_LABELS, usesCardLayout } from '@/constants';
+import { FormSectionCard } from './form-section-card';
 import { InputField } from './form-renderer.components';
+import { PlansEditor } from './plans-editor';
 import { ArrayItemControls } from '@/components/forms/array-item-controls';
 import {
   isPlanPath,
@@ -70,15 +72,47 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
       fieldSchema: any,
       path: string,
       fieldName: string,
-      parentIsArray: boolean = false
+      parentIsArray: boolean = false,
+      inCard: boolean = false
     ): JSX.Element => {
       // Skip "record" fields as requested
       if (fieldName === 'record') {
         return <></>;
       }
 
+      // Top-level single text fields (e.g. Clinical Notes) sit in a card on the first assessment.
+      const isCardPrimitive =
+        usesCardLayout(formKey) && !inCard && !parentIsArray && !!path && !path.includes('.') &&
+        (typeof fieldSchema !== 'object' || fieldSchema === null);
+      if (isCardPrimitive) {
+        return (
+          <FormSectionCard
+            sectionKey={fieldName}
+            title={SECTION_LABELS[fieldName] ?? fieldName}
+            defaultOpen={FORM_SECTIONS[formKey as keyof typeof FORM_SECTIONS]?.[0] === fieldName}
+            onReset={() => handleResetField(path)}
+          >
+            {renderField(fieldSchema, path, fieldName, false, true)}
+          </FormSectionCard>
+        );
+      }
+
       // Get current value from state
       const value = path ? getNestedValue(state, path) : state;
+
+      // The follow-up's plan is one purpose-built editor: exercises with duration, comments and sets.
+      if (formKey === 'assessment' && path === 'plan' && !parentIsArray) {
+        return (
+          <FormSectionCard
+            sectionKey={fieldName}
+            title={SECTION_LABELS[fieldName] ?? 'Plans'}
+            defaultOpen={FORM_SECTIONS[formKey as keyof typeof FORM_SECTIONS]?.[0] === fieldName}
+            onReset={() => handleResetField(path)}
+          >
+            <PlansEditor value={value} llmUpdatedFields={llmUpdatedFields} onChange={handleUserChange} />
+          </FormSectionCard>
+        );
+      }
 
       // Check if this field was updated by LLM
       const isLLMUpdated = llmUpdatedFields.has(path);
@@ -118,6 +152,7 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
 
       // Handle different field types
       if (Array.isArray(fieldSchema)) {
+        const isCardSection = usesCardLayout(formKey) && !parentIsArray && !!path && !path.includes('.');
         // It's an array of items
         const arrayPlaceholder =
           fieldName.charAt(0).toUpperCase() +
@@ -126,14 +161,14 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
             .replace(/([A-Z])/g, ' $1')
             .trim();
 
-        return (
+        const arrayBlock = (
           <div
             className={`mb-4 ${
-              isLLMUpdated ? 'p-2 border-2 border-yellow-300 rounded' : ''
+              isLLMUpdated ? 'p-2 border-2 border-stance-neon/70 rounded-xl bg-stance-neon/5' : ''
             }`}
           >
             <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
-              <div className="flex items-center gap-2">
+              <div className={`${isCardSection ? 'hidden' : 'flex'} items-center gap-2`}>
                 <span className="text-xs font-bold uppercase tracking-[0.15em] text-stance-steel/50">
                   {arrayPlaceholder}
                 </span>
@@ -165,11 +200,12 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
             <div className="space-y-3">
               {value?.map((item: any, index: number) => {
                 const itemPath = `${path}.${index}`;
+                const itemLayout = usesCardLayout(formKey) ? ARRAY_ITEM_LAYOUTS[path] : undefined;
                 const isItemPlan = isPlanPath(itemPath, formKey);
                 const isItemTest = isTestPath(itemPath, formKey);
 
                 return (
-                  <div key={index} className="rounded-xl bg-white border border-stance-steel/8 overflow-hidden mb-2">
+                  <div key={index} className="rounded-xl bg-white border border-stance-steel/15 overflow-hidden mb-2">
                     <div className="p-3">
                       <div className="flex justify-between items-center mb-2">
                         <h3 className="text-[10px] font-bold uppercase tracking-wider text-stance-steel/50">
@@ -193,10 +229,13 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
                       {isItemTest && renderTestTranscriptionBox(itemPath)}
 
                       {/* Render each field in the array item */}
-                      <div className="space-y-2">
+                      <div className={itemLayout?.container ?? 'space-y-2'}>
                         {Object.entries(fieldSchema[0] || {}).map(
                           ([key, subSchema]) => (
-                            <div key={key} className="mb-2">
+                            <div
+                              key={key}
+                              className={`${itemLayout ? '' : 'mb-2'} ${itemLayout?.wideKeys?.includes(key) ? 'sm:col-span-3' : ''} ${itemLayout?.keyClasses?.[key] ?? ''}`}
+                            >
                               {renderField(
                                 subSchema,
                                 `${path}.${index}.${key}`,
@@ -220,6 +259,16 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
             </div>
           </div>
         );
+        return isCardSection ? (
+          <FormSectionCard
+            sectionKey={fieldName}
+            title={SECTION_LABELS[fieldName] ?? arrayPlaceholder}
+            defaultOpen={FORM_SECTIONS[formKey as keyof typeof FORM_SECTIONS]?.[0] === fieldName}
+            onReset={() => handleResetField(path)}
+          >
+            {arrayBlock}
+          </FormSectionCard>
+        ) : arrayBlock;
       } else if (typeof fieldSchema === 'object' && fieldSchema !== null) {
         // It's an object (nested fields)
         const sectionName =
@@ -229,10 +278,29 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
             .replace(/([A-Z])/g, ' $1')
             .trim();
 
+        const isTopLevelSection = usesCardLayout(formKey) && !parentIsArray && !!path && !path.includes('.');
+        if (isTopLevelSection) {
+          const sectionKeys = FORM_SECTIONS[formKey as keyof typeof FORM_SECTIONS] || [];
+          return (
+            <FormSectionCard
+            sectionKey={fieldName}
+              title={SECTION_LABELS[fieldName] ?? sectionName}
+              defaultOpen={sectionKeys[0] === fieldName}
+              onReset={() => handleResetField(path)}
+            >
+              {Object.entries(fieldSchema).map(([key, nestedSchema]) => (
+                <div key={key}>
+                  {renderField(nestedSchema, `${path}.${key}`, key)}
+                </div>
+              ))}
+            </FormSectionCard>
+          );
+        }
+
         return (
           <div
             className={`mb-4 ${
-              isLLMUpdated ? 'p-2 border-2 border-yellow-300 rounded' : ''
+              isLLMUpdated ? 'p-2 border-2 border-stance-neon/70 rounded-xl bg-stance-neon/5' : ''
             }`}
           >
             {!parentIsArray && (
@@ -265,13 +333,14 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
         );
       } else {
         // It's a primitive field (string, number, etc.)
-        const fieldType = typeof fieldSchema;
+        const fieldType = NUMBER_FIELDS.includes(fieldName) ? 'number' : typeof fieldSchema;
         const labelText =
+          FIELD_LABELS[fieldName] ??
           fieldName.charAt(0).toUpperCase() +
-          fieldName
-            .slice(1)
-            .replace(/([A-Z])/g, ' $1')
-            .trim();
+            fieldName
+              .slice(1)
+              .replace(/([A-Z])/g, ' $1')
+              .trim();
 
         return (
           <div
@@ -280,30 +349,35 @@ export const useFieldRenderers = (props: FieldRenderersProps) => {
             }`}
             key={`field-${path}`} // Stable key to prevent recreation
           >
-            <label htmlFor={path} className="block mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-stance-steel/50">
-              {labelText}
-            </label>
+            {!inCard && (
+              <label htmlFor={path} className="block mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-stance-steel/50">
+                {labelText}
+              </label>
+            )}
 
             {fieldName.toLowerCase().includes('comment') ||
             fieldName.toLowerCase().includes('advice') ||
-            fieldName.toLowerCase().includes('notes') ||
+            fieldName.toLowerCase().includes('note') ||
+            fieldName.toLowerCase().includes('diagnosis') ||
+            fieldName.toLowerCase().includes('plans') ||
             fieldName.toLowerCase().includes('description') ||
             fieldName.toLowerCase().includes('assessment') ||
             fieldName.toLowerCase().includes('history') ||
+            fieldName.toLowerCase().includes('complaint') ||
             fieldName.toLowerCase().includes('conclusion')
               ? renderInputForType(
                   'textarea',
                   value,
                   path,
                   isLLMUpdated,
-                  `Enter ${labelText.toLowerCase()}`
+                  `Enter ${fieldName === 'nprs' ? labelText : labelText.toLowerCase()}`
                 )
               : renderInputForType(
                   fieldType,
                   value,
                   path,
                   isLLMUpdated,
-                  `Enter ${labelText.toLowerCase()}`
+                  `Enter ${fieldName === 'nprs' ? labelText : labelText.toLowerCase()}`
                 )}
           </div>
         );

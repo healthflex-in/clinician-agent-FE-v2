@@ -50,6 +50,9 @@ export interface FormRendererRef {
   clearSectionTranscription: (sectionPath: string) => void;
   updatePlanTranscription: (planPath: string, text: string) => void;
   updateSectionTranscription: (sectionPath: string, text: string) => void;
+  /** Set one value by dotted path ("plan.plans.0.exercise"), or replace a whole array. This is how a
+   *  clinician's own edit reaches the same state dictation fills and Save reads. */
+  updateField: (path: string, value: any) => void;
   /** Reset the entire form back to blank schema defaults (clears the reducer state
    *  the fields actually render from). */
   resetForm: () => void;

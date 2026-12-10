@@ -15,6 +15,17 @@ describe('automatic report saves', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.mocked(submitFormData).mockClear(); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it('never saves by itself when automatic saving is off', async () => {
+    const off = { ...props(), autoSubmitOnLLMUpdate: false };
+    const { result } = renderHook(useAutoSubmitManager, { initialProps: off });
+    const edit = vi.fn();
+    act(() => { result.current.triggerAutoSubmit(); result.current.handleUserChange('plan.advice', 'typed', edit); });
+    expect(edit).toHaveBeenCalledWith('plan.advice', 'typed'); // the edit itself still applies
+    await act(() => vi.advanceTimersByTimeAsync(60000));
+    expect(submitFormData).not.toHaveBeenCalled();
+    expect(result.current.pendingAutoSubmit).toBe(false);
+  });
+
   it('honors the configured delay and reads the latest state', async () => {
     const initial = props();
     const { result, rerender } = renderHook(useAutoSubmitManager, { initialProps: initial });

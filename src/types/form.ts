@@ -21,37 +21,40 @@ export type ExercisePlan = {
   };
 };
 
+// First assessment (dashboard field set, see schemas/form-schemas.ts)
 export type ClinicalDetail = {
-  duration: string;
-  chiefComplaint: string;
-  clinicalHistory: string;
+  chiefComplaints: string;
+  clientHistory: string;
+  nprs: string;
 };
 
 export type SubjectiveAssessment = {
-  testName: string;
-  conclusion: string;
+  assessment: string;
 };
 
-export type SubjectiveGoal = {
+export type PatientGoalEntry = {
+  goal: string;
   targetDate: string;
-  goalDetails: string;
 };
 
-export type ObjectiveGoal = {
-  goalName: string;
-  unitName: string;
-  targetDate: string;
-  goalCategory: string;
-  value: string | number;
+export type PatientGoals = {
+  shortTermGoals: PatientGoalEntry[];
+  longTermGoals: PatientGoalEntry[];
+};
+
+export type ProvisionalDiagnosis = {
+  diagnosis: string;
 };
 
 export type Recommendation = {
   sessionType: string;
-  sessionFrequency: string;
+  /** DAILY, WEEKLY, MONTHLY or ONE_TIME, as the dashboard stores it. */
+  frequency: string | null;
+  sessionCount: number | null;
 };
 
-export type PatientAdvice = {
-  adviceDetails: string;
+export type Advice = {
+  advice: string;
 };
 
 export type SubjectiveInput = {
@@ -72,15 +75,15 @@ export interface SncForm {
 
 export interface FirstAssessmentForm {
   clinicalDetails: ClinicalDetail;
+  subjectiveAssessment: SubjectiveAssessment;
   objectiveAssessment: {
-    record: string;
     tests: TestValue[];
   };
-  subjectiveAssessments: SubjectiveAssessment;
-  subjectiveGoals: SubjectiveGoal;
-  objectiveGoals: ObjectiveGoal;
-  recommendation: Recommendation;
-  patientAdvice: PatientAdvice;
+  patientGoals: PatientGoals;
+  provisionalDiagnosis: ProvisionalDiagnosis;
+  recommendations: Recommendation[];
+  advice: Advice;
+  doctorsNote: string;
 }
 
 export interface AssessmentForm {

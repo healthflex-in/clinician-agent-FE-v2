@@ -218,6 +218,7 @@ export async function fetchAppointments<T = any>(
           _id
           seqNo
           visitType
+          status
           event {
             startTime
             endTime

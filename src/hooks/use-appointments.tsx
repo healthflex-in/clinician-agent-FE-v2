@@ -9,12 +9,17 @@ export type Appointment = {
     _id: string;
     seqNo: string;
     visitType?: string;
+    status?: string;
     event: {
       startTime: string;
       endTime: string;
     };
   };
 };
+
+// A cancelled appointment has no visit to document, so the clinician must never see it
+// in the picker or have it auto-selected as the latest one.
+const isCancelled = (report: Appointment) => report.appointment?.status === 'CANCELLED';
 
 export const useAppointments = (patientId: string) => {
   const { toast } = useToast();
@@ -51,6 +56,7 @@ export const useAppointments = (patientId: string) => {
         if (!isCurrent()) return;
         const sorted: Appointment[] = (response?.reports ?? [])
           .filter((report: Appointment) => report?._id && report.appointment?._id && report.appointment?.event?.startTime)
+          .filter((report: Appointment) => !isCancelled(report))
           .sort((a: Appointment, b: Appointment) =>
             new Date(b.appointment.event.startTime).getTime() - new Date(a.appointment.event.startTime).getTime());
         setAppointments(sorted);

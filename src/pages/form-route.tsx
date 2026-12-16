@@ -54,7 +54,7 @@ const FormRoute: React.FC = () => {
   const { patientId, appointmentId } = useParams();
   const session = useSession();
   if (!session && !handoffFor(patientId, appointmentId)) {
-    return <Login notice="Sign in to open this form, or open it again from the dashboard." />;
+    return <Login />;
   }
   return <CheckedFormRoute />;
 };

@@ -5,8 +5,8 @@ import { useAppointments } from './use-appointments';
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), toast: vi.fn() }));
 vi.mock('@/utils/graphql-client', () => ({ fetchAppointments: mocks.fetch }));
 vi.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
-const report = (id: string, date: string) => ({ _id: `report-${id}`, appointment: {
-  _id: id, seqNo: id, event: { startTime: date, endTime: date },
+const report = (id: string, date: string, status?: string) => ({ _id: `report-${id}`, appointment: {
+  _id: id, seqNo: id, status, event: { startTime: date, endTime: date },
 } });
 describe('appointment selection', () => {
   beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); });
@@ -35,5 +35,21 @@ describe('appointment selection', () => {
     await waitFor(() => expect(result.current.appointmentId).toBe('new-visit'));
     await act(async () => resolveOld({ reports: [report('old-visit', '2026-09-01')] }));
     expect(result.current.appointmentId).toBe('new-visit');
+  });
+  it('never shows or auto-selects a cancelled appointment, even when it is the latest one', async () => {
+    mocks.fetch.mockResolvedValue({ reports: [
+      report('cancelled', '2026-09-18', 'CANCELLED'),
+      report('kept', '2026-09-10', 'BOOKED'),
+    ] });
+    const { result } = renderHook(() => useAppointments('patient'));
+    await waitFor(() => expect(result.current.appointmentId).toBe('kept'));
+    expect(result.current.appointments.map(row => row.appointment._id)).toEqual(['kept']);
+  });
+  it('leaves no appointment selected when every visit for the patient was cancelled', async () => {
+    mocks.fetch.mockResolvedValue({ reports: [report('cancelled', '2026-09-18', 'CANCELLED')] });
+    const { result } = renderHook(() => useAppointments('patient'));
+    await waitFor(() => expect(result.current.loadingAppointments).toBe(false));
+    expect(result.current.appointmentId).toBe('');
+    expect(result.current.appointments).toEqual([]);
   });
 });
